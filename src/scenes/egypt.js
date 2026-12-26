@@ -1,0 +1,82 @@
+// Giza-like pyramids at dusk. Land = our own offline ray-march (exact planes, dunes, penumbra) stored as sun light / sky light / distance, relit here.
+import { critters } from './savanna/critter.js';
+const HZ = .36, SX = .205, SY = .475;
+const COMP = `const float HZ=${HZ}; const vec2 SUN=vec2(${SX},${SY}); uniform float uT,uL; uniform sampler2D tSun,tSky,tDep;
+vec3 skyAt(vec2 uv,float dust){ vec2 p=vec2((uv.x-SUN.x)*16./9.,uv.y-SUN.y); float h=sat((uv.y-HZ)/(1.-HZ)), d=length(p*vec2(.75,1.));
+  vec3 c=mix(vec3(.80,.40,.17),vec3(.74,.43,.27),smoothstep(0.,.18,h)); c=mix(c,vec3(.46,.33,.32),smoothstep(.13,.45,h)); c=mix(c,vec3(.165,.195,.30),smoothstep(.36,1.,h));
+  c=mix(c,vec3(.70,.37,.18)*(1.-.35*h),dust*.72*(1.-.45*h)); c*=mix(.70,1.,exp(-abs(p.x)*.75));
+  c+=vec3(1.,.47,.15)*(.60*exp(-d*6.5)+.34*exp(-d*2.4)); return c; }
+float crest(float x){ float a=mix(.111,.185,sat(x/.21)); a=mix(a,.2215,smoothstep(.19,.33,x)); a=mix(a,.2365,smoothstep(.31,.45,x)); a=mix(a,.2465,smoothstep(.44,.66,x)); a=mix(a,.2735,smoothstep(.62,.82,x)); return a; }
+void main(){ vec2 uv=vUv; vec2 p=vec2((uv.x-SUN.x)*16./9.,uv.y-SUN.y); float r=length(p), R=.058, h=uv.y-HZ; float dust=mix(.03,.78,uL*uL*.55+uL*.45);
+  vec3 c=skyAt(uv,dust);
+  // brushed cirrus, thinning out as the dust rises
+  vec2 q=vec2(uv.x*1.5+h*1.1,h*4.6-uv.x*.9); vec2 w=vec2(fbm(q*.9+uT*.0011,3),fbm(q*.9+7.,3)); float ci=fbm(q*vec2(1.2,2.3)+w*.9+vec2(-uT*.0021,3.),6); float cm=smoothstep(.02,.62,ci)*smoothstep(.06,.24,h)*(1.-.75*dust);
+  c=mix(c,vec3(1.02,.52,.30)*(.42+.75*exp(-r*1.5)),cm*.62);
+  float lo=smoothstep(.05,.45,fbm(vec2(uv.x*1.6-uT*.0013,h*26.)+4.,5))*smoothstep(.015,.05,h)*smoothstep(.2,.08,h); c=mix(c,c*vec3(.80,.66,.66),lo*.55*(1.-.5*dust));
+  float disc=smoothstep(R+.0012,R-.0012,r); vec3 sc=mix(vec3(3.2,.85,.13),vec3(7.,2.9,.75),smoothstep(-R,R,p.y))*mix(1.12,.42,dust)*(1.-.2*sat(r/R)*sat(r/R)); c=mix(c,sc*(1.-.3*lo),disc);
+  vec4 A=texture(tSky,uv); float s=texture(tSun,uv).r/.9, a=A.a, k=A.r/.6, dc=min(texture(tDep,uv).r,.93), dist=-log(1.-dc)*900.;
+  float stone=smoothstep(520.,600.,dist)*smoothstep(HZ-.012,HZ+.004,uv.y); vec3 alb=mix(vec3(.66,.41,.225),vec3(.60,.44,.285),stone);
+  vec3 sunC=vec3(3.1,1.42,.55)*mix(1.12,.50,dust), amb=mix(vec3(.235,.225,.32),vec3(.44,.27,.175),.25+dust*.62)*mix(.92,1.05,dust);
+  // sand creeping over the ground, seen in perspective
+  float dep=max(HZ-uv.y,.002); vec2 g=vec2((uv.x-.5)/dep,1./dep); float str=fbm(vec2(g.x*.55-uT*1.15,g.y*1.7+.25*snoise(vec2(g.x*.4-uT*.5,g.y*.8))),4); float cr=smoothstep(.02,.55,str)*(1.-stone)*smoothstep(0.,.05,dep)*uL;
+  vec3 land=alb*(s*sunC*(1.+.3*stone)+k*amb*(1.-.12*stone)); land+=alb*(sunC*(.05+.38*min(s,.6))+amb*.22)*cr;
+  // air between: dust lit by the low sun
+  vec3 air=skyAt(vec2(uv.x,HZ+.02),dust); float hz=1.-exp(-dist*mix(.00016,.00135,dust)); float roll=fbm(vec2(uv.x*3.2-uT*.021,(uv.y-HZ)*13.),4); hz=sat(hz*(1.+roll*.7*uL*smoothstep(60.,500.,dist))); hz=max(hz,smoothstep(1250.,1500.,dist)); land=mix(land,air*mix(.92,.86,dust),hz);
+  c=mix(c,land,a);
+  // spindrift blown off the crest
+  float yc=crest(uv.x)+.001, up=uv.y-yc; float n=fbm(vec2(uv.x*13.-uT*.62,up*70.+uT*.10-uv.x*4.),4), n2=vnoise(vec2(uv.x*7.-uT*.33,uT*.21)); float pl=smoothstep(-.12,.55,n)*exp(-max(up,0.)/(.004+.022*n2*uL))*smoothstep(-.003,.001,up)*smoothstep(.12,.7,n2);
+  c+=air*pl*.62*smoothstep(.02,1.,uL);
+  // slow veils in front of the pyramids
+  float v=fbm(vec2(uv.x*2.1-uT*.030,uv.y*5.5+uT*.004),4); c=mix(c,air*.95,sat(smoothstep(-.05,.62,v)*exp(-abs(uv.y-.37)*8.)*.62*uL*uL));
+  fragColor=vec4(c,1.); }`;
+// one camel = far legs, body, near legs. Pacing gait: both legs of a side swing together, as real camels do.
+const HIND = [{ p: [.19, .47], d: [0, -1], s: .07 }, { p: [.115, .25], d: [.05, -1], s: .05 }], FORE = [{ p: [.60, .46], d: [0, -1], s: .06 }, { p: [.525, .25], d: [-.1, -1], s: .05 }];
+const N = 5, H = .064, BODY = [1, 0, 2, 0, 1];
+const leg = (ph, rest) => { ph -= Math.floor(ph); const A = .30; if (ph < .62) return [A - 2 * A * ph / .62 - rest, 0]; const q = (ph - .62) / .38; return [-A + 2 * A * (q * q * (3 - 2 * q)) - rest, -.62 * Math.sin(Math.PI * q)]; };
+const track = (i, R) => { const x = .455 + .148 * R.p + .05 * (R.seed - .5) - i * .0475 + .2; return { x, y: .2635 + .022 * (x - .35) / .45 }; };
+
+export default {
+  id: 'egypt', name: 'エジプト砂漠', kind: 'hybrid', why: 'ピラミッドと砂丘は立体の光と影が命なので3D計算で正確に描いて焼き込み、毎秒の描画では光・砂・空気だけを動かして車載でも軽くした。',
+  slider: { name: '風と砂ぼこり', icon: 'wind', def: .4 }, assets: ['egypt/sun.webp', 'egypt/sky.webp', 'egypt/dep.webp', 'egypt/camel.webp'],
+  credits: [{ what: 'ラクダのシルエット', source: 'PhyloPic', license: 'CC0', url: 'https://www.phylopic.org/' }],
+  post: { exposure: 1, bloom: .32, bloomThreshold: 1.05, vignette: .28 },
+  async create(env) {
+    const [sun, sky, dep, cam] = await Promise.all([env.texture('egypt/sun.webp'), env.texture('egypt/sky.webp'), env.texture('egypt/dep.webp', { srgb: false }), env.texture('egypt/camel.webp', { srgb: false })]);
+    const back = env.quad(COMP, { tSun: { value: sun }, tSky: { value: sky }, tDep: { value: dep }, uT: { value: 0 }, uL: { value: .5 } });
+    const C = critters(env, cam, 3, 2), herd = [], base = { x: -1, y: 0, h: H, grass: 0, rimDir: [-.006, .008], depthTex: dep, depth: .092 };
+    for (let i = 0; i < N; i++) {
+      const part = (cell, joints, far, o) => ({ m: C.add({ ...base, cell, joints, rimTop: cell > 2 ? .33 : 9, seed: i, order: 10 - i + o, dark: far ? [.03, .018, .013] : [.05, .028, .018], top: [.10, .055, .032], rim: far ? [.05, .02, .01] : [.42, .17, .06] }), s: C.add({ ...base, cell, joints, seed: i, order: -50, shear: [2.6, -.34], dark: [.10, .055, .045], shadow: .8 }) });
+      const neck = [{ p: [.70, .50], d: [.7, .5], s: .25 }];
+      herd.push({ farH: part(3, HIND, true, 0), farF: part(4, FORE, true, .1), body: part(BODY[i], neck, false, .2), nearH: part(3, HIND, false, .3), nearF: part(4, FORE, false, .4) });
+    }
+    return {
+      update(f) {
+        const u = back.uniforms; u.uT.value = f.t; u.uL.value = f.level; const R = f.rare; if (!R) return; const al = Math.min(1, R.p * 5, (1 - R.p) * 5), S = al * al * (3 - 2 * al), D = .03 + .75 * (f.level * f.level * .55 + f.level * .45);
+        herd.forEach((c, i) => {
+          const q = track(i, R), sc = 1 + .05 * Math.sin(i * 5.1), ph = R.t / 1.32 + i * .37, bob = .010 * Math.sin(ph * 12.566), pts = [[c.farH, leg(ph + .5, -.05), 1], [c.farF, leg(ph + .40, -.21), 1], [c.nearH, leg(ph, -.05), 0], [c.nearF, leg(ph - .10, -.21), 0]];
+          const put = (o, dx) => { for (const m of [o.m, o.s]) m.place(q.x + dx * H, q.y, H * sc); o.m.u.uAlpha.value = S; o.s.u.uAlpha.value = S * (1 - .75 * D); o.m.color('uFog', [.72, .38, .18]); o.m.u.uFogAmt.value = -.0 + .32 * D; };
+          for (const [o, l, far] of pts) { put(o, far ? .012 : 0); for (const m of [o.m, o.s]) { m.bend(0, l[0]); m.bend(1, l[1]); } }
+          put(c.body, 0); for (const m of [c.body.m, c.body.s]) { m.bend(0, .05 * Math.sin(ph * 12.566 + 1)); m.u.uPlace.value.y += bob * H; }
+        });
+      },
+      render(f, target) { back.render(target); if (f.rare) C.render(target); },
+    };
+  },
+  audio(a) {
+    const low = a.wind({ gain: .34, freq: 240 }), hi = a.noise('white', { gain: .012, type: 'bandpass', freq: 5200, q: .6 }), mid = a.noise('pink', { gain: .07, type: 'bandpass', freq: 900, q: .8 });
+    a.drift(low, .12, 1); a.drift(hi, .007, 2); a.drift(mid, .04, 1.3);
+    a.every(7, 16, w => a.burst({ type: 'bandpass', freq: 480 + a.rng() * 300, q: 1.6, dur: 6, attack: 2.4, decay: 1.6, gain: .06, pan: a.rng() * 1.4 - .7, when: w }));
+    return { level(v) { low.set(.30 + .40 * v); hi.set(.004 + .024 * v); mid.set(.05 + .11 * v); }, rare() { for (let i = 0; i < 9; i++) a.tone({ freq: 1480 + 210 * (i % 3), dur: 1.1, gain: .006, attack: .006, pan: .1 + .06 * i, when: a.ctx.currentTime + 1 + i * .98 + a.rng() * .12 }); } };
+  },
+  rares: [{ kind: 'caravan', dur: 10, weight: 1 }],
+  fallback: { draw(fx, f) {
+    const v = f.level; fx.glow(SX, 1 - SY, .45, [255, 170, 90], .22 - .12 * v); fx.mist(.62, .22, [226, 160, 104], .5 * v); fx.mist(.8, .12, [232, 170, 112], .28 * v); fx.dust(4 + 10 * v, [255, 205, 150], .14);
+    if (f.rare) { const R = f.rare, al = Math.min(1, R.p * 5, (1 - R.p) * 5); for (let i = 0; i < N; i++) { const q = track(i, R), k = R.t * 4.7 + i; fx.sprite(c => camel2d(c, k, i), q.x, 1 - q.y - H / 2, H, al); } }
+  } },
+};
+function camel2d(c, k, i) { // simple version for the no-WebGL mode, unit = height, origin centre
+  c.strokeStyle = c.fillStyle = '#4a2c1e'; c.lineCap = 'round'; c.lineWidth = .045;
+  for (const [x, o] of [[-.27, 0], [-.25, 3.14], [.09, .5], [.11, 3.6]]) { const s = Math.sin(k + o) * .12; c.beginPath(); c.moveTo(x, .02); c.lineTo(x + s * .4 - .02, .24); c.lineTo(x + s, .47); c.stroke(); }
+  c.beginPath(); c.moveTo(-.36, .02); c.quadraticCurveTo(-.34, -.13, -.2, -.17); c.quadraticCurveTo(-.09, -.42, .02, -.18); c.quadraticCurveTo(.18, -.18, .24, -.06); c.quadraticCurveTo(.31, -.04, .33, -.2); c.quadraticCurveTo(.35, -.25, .47, -.21); c.quadraticCurveTo(.47, -.15, .4, -.15); c.quadraticCurveTo(.36, .08, .15, .08); c.quadraticCurveTo(-.05, .15, -.36, .06); c.closePath(); c.fill();
+  if (i % 2 === 0) { c.fillStyle = '#7a6a5c'; c.beginPath(); c.ellipse(-.05, -.36, .07, .14, .1, 0, 6.3); c.fill(); }
+}
