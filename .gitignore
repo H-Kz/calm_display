@@ -1,0 +1,10 @@
+node_modules/
+# downloaded originals and agent scratch
+.dl/
+.work*/
+shots/
+# built single-file html: distribute via Releases, not history
+dist/
+*.log
+.env*
+.claude/

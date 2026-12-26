@@ -1,0 +1,6 @@
+import { withPage, loadScene, args, run, ROOT } from './lib/page.mjs'; import { allIds } from './lib/build.mjs'; import sharp from 'sharp'; import fs from 'node:fs'; import path from 'node:path';
+const a = args(), ids = a._.length ? a._ : allIds().filter(i => fs.existsSync(path.join(ROOT, 'src/scenes', i + '.js'))), dir = path.join(ROOT, 'assets/posters');
+run(async () => { fs.mkdirSync(path.join(dir, 'thumbs'), { recursive: true }); for (const id of ids) try { await withPage({ ids: [id], boot: { manual: true, tier: 'high' } }, async page => {
+  await loadScene(page, id, null); await page.evaluate(t => window.__calm.stepTo(t), +(a.t || 12)); if ((await page.evaluate(() => window.__calm.info())).fallback) throw new Error('scene failed, poster not written');
+  const png = await page.screenshot(); const p = path.join(dir, id + '.webp'), t = path.join(dir, 'thumbs', id + '.webp');
+  await sharp(png).resize(1600, 900).webp({ quality: 82, effort: 6 }).toFile(p); await sharp(png).resize(320, 180).sharpen({ sigma: .5 }).webp({ quality: 78, effort: 6 }).toFile(t); console.log(`${id}: ${fs.statSync(p).size >> 10} KB + ${fs.statSync(t).size >> 10} KB`); }); } catch (e) { console.error(id + ': ' + e.message); process.exitCode = 1; } });

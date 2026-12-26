@@ -1,0 +1,182 @@
+/* Sizes are drawn for 1920x1080 and scale with --u; max() keeps touch and type floors on smaller viewports. */
+html { overscroll-behavior: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+html.cm-idle, html.cm-idle * { cursor: none !important; }
+
+.cm-ui {
+  --u: clamp(.6px, min(100vw / 1920, 100vh / 1080), 2px);
+  --hit: max(64px, 64 * var(--u));
+  --cap: max(48px, 52 * var(--u));          /* visible height of capsules and round buttons */
+  --thumb-h: max(64px, 100 * var(--u));
+  --edge: max(12px, 24 * var(--u));
+  --safe-l: max(var(--edge), env(safe-area-inset-left));
+  --safe-r: max(var(--edge), env(safe-area-inset-right));
+  --in: 320ms cubic-bezier(.2, .8, .2, 1);
+  --out: 200ms cubic-bezier(.4, 0, .8, .6);
+  position: fixed; inset: 0; z-index: 10; overflow: hidden;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+  color: #fff;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+}
+.cm-ui *, .cm-ui *::before, .cm-ui *::after { box-sizing: border-box; }
+.cm-ui [hidden] { display: none !important; }
+
+/* ---- dock: the only surface ---- */
+.cm-dock {
+  --r: max(26px, 38 * var(--u));
+  position: absolute; margin-inline: auto;
+  left: var(--safe-l); right: var(--safe-r); bottom: max(var(--edge), env(safe-area-inset-bottom));
+  max-width: calc(2080 * var(--u));
+  padding-block: max(8px, 14 * var(--u)) max(4px, 8 * var(--u));
+  border-radius: var(--r); overflow: hidden;
+  background: rgb(44 47 54 / .5);
+  /* brightness() is the dimming layer over bright scenes; the blur radius itself never animates */
+  -webkit-backdrop-filter: blur(30px) saturate(1.5) brightness(.55);
+  backdrop-filter: blur(30px) saturate(1.5) brightness(.55);
+  box-shadow: 0 12px 48px rgb(0 0 0 / .28);
+  opacity: 0; visibility: hidden; transform: translateY(calc(18 * var(--u)));
+  transition: opacity var(--out), transform var(--out), visibility 0s 200ms;
+}
+.cm-dock::after { /* light catching the rim of the glass */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), inset 0 1px 0 rgb(255 255 255 / .16);
+}
+.cm-visible .cm-dock { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity var(--in), transform var(--in), visibility 0s; }
+.cm-visible.cm-guard .cm-dock { pointer-events: none; }
+
+.cm-controls {
+  display: grid; grid-template-columns: 1fr 1fr auto auto; align-items: center;
+  column-gap: max(16px, 18 * var(--u)); padding-inline: max(12px, 20 * var(--u));
+}
+
+.cm-icon {
+  display: block; width: 100%; height: 100%;
+  fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---- sliders ---- */
+.cm-slider { position: relative; display: flex; align-items: center; min-width: 0; height: var(--hit); touch-action: none; cursor: grab; outline: none; }
+.cm-slider.cm-press { cursor: grabbing; }
+.cm-track {
+  --rest: calc(var(--cap) * 1.4);
+  position: relative; flex: 1; height: var(--cap); border-radius: 99px; overflow: hidden;
+  background: rgb(0 0 0 / .36); box-shadow: inset 0 1px 3px rgb(0 0 0 / .22); transition: transform 200ms ease-out;
+}
+.cm-fill {
+  position: absolute; inset: 0 auto 0 0; border-radius: inherit;
+  min-width: var(--rest); width: calc(var(--rest) + (100% - var(--rest)) * var(--v, 0));
+  background: rgb(255 255 255 / .38); transition: background-color 200ms ease-out;
+}
+.cm-fill::after { /* grip */
+  content: ""; position: absolute; right: calc(var(--cap) * .2); top: 30%; bottom: 30%;
+  width: max(3px, 4 * var(--u)); border-radius: 9px; background: #fff;
+  transition: transform 200ms ease-out;
+}
+.cm-glide .cm-fill { transition: background-color 200ms ease-out, width 400ms cubic-bezier(.2, .8, .2, 1); }
+.cm-press .cm-fill { background: rgb(255 255 255 / .46); }
+.cm-press .cm-fill::after { transform: scaleY(1.35); }
+.cm-press .cm-track { transform: scaleY(1.05); }
+.cm-slider-icon { position: absolute; left: calc(var(--cap) * .24); width: calc(var(--cap) * .58); height: calc(var(--cap) * .58); pointer-events: none; }
+.cm-slider-icon .cm-icon { animation: cm-fade 280ms ease-out; }
+@keyframes cm-fade { from { opacity: 0; } }
+
+/* ---- round buttons ---- */
+.cm-button {
+  display: grid; place-items: center; width: var(--hit); height: var(--hit);
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; outline: none; touch-action: manipulation;
+}
+.cm-button { margin-inline: calc((var(--cap) - var(--hit)) / 2); } /* align the visible circle, not the larger hit area */
+.cm-face {
+  display: grid; place-items: center; width: var(--cap); height: var(--cap); padding: calc(var(--cap) * .21); border-radius: 50%;
+  background: rgb(0 0 0 / .34); transition: transform 180ms ease-out, background-color 180ms ease-out, color 180ms ease-out;
+}
+.cm-button:active .cm-face { transform: scale(.92); background: rgb(255 255 255 / .3); }
+.cm-button[aria-pressed="true"] .cm-face { background: rgb(255 255 255 / .9); color: #1c1e22; }
+.cm-button[aria-pressed="true"]:active .cm-face { background: rgb(255 255 255 / .7); }
+.cm-knock { stroke: #f4f4f5; }
+
+/* ---- scene strip ---- */
+.cm-strip {
+  --pad: max(18px, 26 * var(--u));
+  display: flex; gap: max(8px, 10 * var(--u)); margin-top: max(0px, 2 * var(--u));
+  padding: 11px var(--pad); overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  overscroll-behavior: contain; touch-action: pan-x; cursor: grab;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--pad), #000 calc(100% - var(--pad)), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--pad), #000 calc(100% - var(--pad)), transparent);
+}
+.cm-strip::-webkit-scrollbar { display: none; }
+.cm-dragging, .cm-dragging * { cursor: grabbing !important; }
+.cm-thumb {
+  position: relative; flex: none; height: var(--thumb-h); aspect-ratio: 16 / 9;
+  margin: 0; padding: 0; border: 0; background: none; cursor: inherit; outline: none; touch-action: pan-x;
+  --rad: max(12px, 18 * var(--u));
+}
+.cm-pic {
+  position: absolute; inset: 0; border-radius: var(--rad); overflow: hidden; background: rgb(255 255 255 / .12);
+  transform: scale(.94); transition: transform 280ms cubic-bezier(.2, .8, .2, 1);
+}
+.cm-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); }
+.cm-pic img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.cm-thumb::after { /* selection ring, separated from the picture by a gap */
+  content: ""; position: absolute; inset: -6px; border-radius: calc(var(--rad) + 6px); border: 3px solid #fff;
+  opacity: 0; transform: scale(.95); transition: opacity 200ms ease-out, transform 280ms cubic-bezier(.2, .8, .2, 1);
+}
+.cm-thumb[aria-selected="true"] .cm-pic { transform: none; }
+.cm-thumb[aria-selected="true"]::after { opacity: 1; transform: none; }
+.cm-strip:not(.cm-dragging) .cm-thumb:active .cm-pic { transform: scale(.9); }
+
+@media (hover: hover) {
+  .cm-slider:hover .cm-fill { background: rgb(255 255 255 / .44); }
+  .cm-button:not([aria-pressed="true"]):hover .cm-face { background: rgb(255 255 255 / .16); }
+}
+
+/* ---- keyboard focus: amber, outside everything else ---- */
+.cm-slider:focus-visible .cm-track, .cm-button:focus-visible .cm-face { outline: 3px solid #ffd488; outline-offset: 3px; }
+.cm-thumb:focus-visible .cm-pic::after { box-shadow: inset 0 0 0 4px #ffd488, inset 0 0 0 7px #15181d; } /* dark line keeps the amber readable on white pictures */
+
+/* ---- clock ---- */
+.cm-clock {
+  position: absolute; left: 0; top: 0;
+  padding: max(20px, calc(44 * var(--u)), env(safe-area-inset-top)) 0 0 max(24px, calc(56 * var(--u)), env(safe-area-inset-left));
+  opacity: 0; visibility: hidden; transition: opacity var(--out), visibility 0s 200ms;
+}
+.cm-visible .cm-clock { opacity: 1; visibility: visible; transition: opacity var(--in), visibility 0s; }
+.cm-clock-stays .cm-clock { opacity: 1; visibility: visible; }
+.cm-clock-stays:not(.cm-visible) .cm-now { opacity: .88; } /* quieter alone, while its shade keeps full strength */
+.cm-now { position: relative; display: block; transform: translate(var(--dx, 0), var(--dy, 0)); transition: transform 20s ease-in-out, color 1.4s ease-in-out, opacity 600ms ease-out; }
+.cm-time, .cm-date { display: block; font-variant-numeric: tabular-nums; }
+.cm-time {
+  font-size: max(56px, 104 * var(--u)); line-height: 1; font-weight: 600; letter-spacing: -.02em; margin-left: -.04em;
+  text-shadow: 0 1px 3px rgb(var(--halo) / .25), 0 2px 28px rgb(var(--halo) / .3);
+}
+.cm-date {
+  font-size: max(20px, 30 * var(--u)); line-height: 1.3; font-weight: 600; margin-top: max(4px, 8 * var(--u));
+  text-shadow: 0 1px 2px rgb(var(--halo) / .35), 0 1px 14px rgb(var(--halo) / .4);
+}
+.cm-shade { /* gaussian pool of shade under the digits; strength is computed per scene in index.js */
+  position: absolute; left: 0; top: 0; width: 230%; height: 270%;
+  background: radial-gradient(farthest-side at 26% 32%, rgb(8 12 18), rgb(8 12 18 / .94) 20%, rgb(8 12 18 / .78) 35%, rgb(8 12 18 / .55) 50%, rgb(8 12 18 / .31) 65%, rgb(8 12 18 / .12) 80%, rgb(8 12 18 / .03) 92%, transparent);
+  opacity: var(--shade, .3); transition: opacity 1.4s ease-in-out;
+}
+.cm-clock { --halo: 0 0 0; }
+.cm-now { color: #fff; }
+.cm-ink { --halo: 255 255 255; }            /* very bright scenes: dark digits, light halo */
+.cm-ink .cm-now { color: #15181d; }
+
+/* ---- small and narrow viewports: same functions, wrapped ---- */
+@media (max-width: 760px) {
+  .cm-controls { grid-template-columns: 1fr auto auto; row-gap: 0; }
+  .cm-controls > .cm-slider:first-child { grid-column: 1 / -1; }
+}
+
+/* ---- preferences ---- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .cm-dock { background: rgb(38 40 45 / .94); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .cm-dock { background: rgb(30 32 36); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-dock { transform: none; }
+  .cm-now, .cm-track, .cm-fill, .cm-fill::after, .cm-glide .cm-fill, .cm-pic, .cm-thumb::after { transition: opacity 200ms ease-out; }
+  .cm-thumb::after { transform: none; }
+}

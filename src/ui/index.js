@@ -1,0 +1,182 @@
+import { icon } from './icons.js';
+import { loadSettings, createSaver } from './settings.js';
+import { createSlider } from './slider.js';
+import { createStrip } from './strip.js';
+import { createClock } from './clock.js';
+import { createFullscreen } from './fullscreen.js';
+
+const IDLE = 5000;  // ms without input before the UI leaves
+const GUARD = 500;  // ms after a reveal in which the dock ignores touches (second half of a double tap)
+
+const button = cls => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = `cm-button ${cls}`;
+  b.innerHTML = '<span class="cm-face"></span>';
+  return b;
+};
+
+// Relative luminance behind the clock, read from the scene's own thumbnail: [darker fifth, brighter fifth].
+async function cornerLight(src) {
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const c = document.createElement('canvas'); c.width = c.height = 8;
+    const x = c.getContext('2d', { willReadFrequently: true }), W = img.naturalWidth, H = img.naturalHeight;
+    x.drawImage(img, W * .02, H * .03, W * .15, H * .17, 0, 0, 8, 8);
+    const d = x.getImageData(0, 0, 8, 8).data, lum = [];
+    for (let i = 0; i < d.length; i += 4) lum.push(.2126 * (d[i] / 255) ** 2.2 + .7152 * (d[i + 1] / 255) ** 2.2 + .0722 * (d[i + 2] / 255) ** 2.2);
+    lum.sort((a, b) => a - b);
+    return [lum[12], lum[51]];
+  } catch { return [.3, .5]; }
+}
+
+export function createUI({ root, engine, scenes, thumbs = {} }) {
+  const byId = new Map(scenes.map(s => [s.id, s]));
+  const settings = loadSettings([...byId.keys()]);
+  const saver = createSaver(settings);
+  const html = document.documentElement;
+  root.classList.add('cm-ui');
+
+  // restore
+  for (const [id, v] of Object.entries(settings.levels)) engine.setLevel(id, v);
+  engine.setBrightness(settings.brightness);
+  const levelOf = id => settings.levels[id] ?? engine.getLevel?.(id) ?? byId.get(id).slider.def;
+  let current = settings.scene || engine.current || scenes[0].id;
+
+  // build
+  const clock = createClock();
+  const dock = document.createElement('div');
+  dock.className = 'cm-dock';
+  dock.setAttribute('role', 'group');
+  dock.setAttribute('aria-label', '操作');
+  const controls = document.createElement('div');
+  controls.className = 'cm-controls';
+
+  const level = createSlider({
+    label: byId.get(current).slider.name, iconName: byId.get(current).slider.icon, value: levelOf(current),
+    onInput(v) { settings.levels[current] = v; engine.setLevel(current, v); saver.soon(); },
+  });
+  const bright = createSlider({
+    label: '画面の明るさ', iconName: 'brightness', value: settings.brightness,
+    onInput(v) { settings.brightness = v; engine.setBrightness(v); tintClock(); saver.soon(); },
+  });
+
+  const clockBtn = button('cm-clock-button');
+  clockBtn.setAttribute('aria-label', '時計を常に表示');
+  const paintClock = () => {
+    clockBtn.setAttribute('aria-pressed', settings.clock);
+    clockBtn.firstChild.innerHTML = icon(settings.clock ? 'clockOn' : 'clock');
+    root.classList.toggle('cm-clock-stays', settings.clock);
+  };
+  clockBtn.addEventListener('click', () => { settings.clock = !settings.clock; paintClock(); saver.soon(); });
+
+  const fullBtn = button('cm-full-button');
+  const paintFull = on => {
+    fullBtn.setAttribute('aria-label', on ? '全画面を終了' : '全画面で表示');
+    fullBtn.firstChild.innerHTML = icon(on ? 'exit' : 'fullscreen');
+  };
+  const full = createFullscreen(paintFull);
+  fullBtn.addEventListener('click', full.toggle);
+  fullBtn.hidden = !full.supported;
+
+  // White digits with just enough shade for about 4.5:1; dark digits only where white would need a heavy smudge.
+  let corner = [.3, .5];
+  const tintClock = () => {
+    const dim = (1 - .84 * (1 - settings.brightness)) ** 2.2, // the engine dims with a black layer of up to .84
+       [lo, hi] = corner.map(l => l * dim), ink = lo > .45;
+    clock.classList.toggle('cm-ink', ink);
+    clock.style.setProperty('--shade', ink ? 0 : Math.min(.55, Math.max(.1, 1 - (.14 / hi) ** (1 / 2.2))).toFixed(3));
+  };
+
+  // scenes
+  let pending = null;
+  const present = id => {
+    if (!byId.has(id)) return;
+    const s = byId.get(id), moved = id !== current;
+    current = id;
+    strip.select(id);
+    level.describe(s.slider.name, s.slider.icon);
+    level.set(levelOf(id), moved);
+    cornerLight(thumbs[id]).then(l => { if (id === current) { corner = l; tintClock(); } });
+  };
+  const open = async id => {
+    pending = id;
+    present(id);
+    settings.scene = id; saver.soon();
+    try { await engine.show(id); } catch { /* the engine reports through 'error' */ }
+    if (pending !== id) return;
+    pending = null;
+    if (engine.current && engine.current !== current) present(engine.current);
+  };
+  const strip = createStrip({ scenes, thumbs, onSelect(id) { if (id !== current) open(id); strip.centre(true); } });
+  engine.on('change', id => { if (!pending) { if (id !== current) present(id); } }); // our own request already shows
+
+  controls.append(level.el, bright.el, clockBtn, fullBtn);
+  dock.append(controls, strip.el);
+  root.append(clock, dock);
+  paintClock(); paintFull(full.active());
+
+  // visibility
+  let visible = false, idle = 0, guard = 0, mouseDown = false, fingers = 0;
+  const held = () => mouseDown || fingers > 0 || !!dock.querySelector(':focus-visible');
+  const rest = () => { clearTimeout(idle); if (visible) idle = setTimeout(() => (held() ? rest() : hide()), IDLE); };
+  const show = () => {
+    if (!visible) {
+      visible = true;
+      root.classList.add('cm-visible', 'cm-guard');
+      html.classList.remove('cm-idle');
+      strip.centre();
+      clearTimeout(guard);
+      guard = setTimeout(() => root.classList.remove('cm-guard'), GUARD);
+    }
+    rest();
+  };
+  const hide = () => {
+    clearTimeout(idle);
+    visible = false;
+    if (dock.contains(document.activeElement)) document.activeElement.blur();
+    root.classList.remove('cm-visible');
+    html.classList.add('cm-idle');
+  };
+  html.classList.add('cm-idle');
+
+  // Touch does not count as a user gesture until the finger lifts, so unlock on release as well as on the engine's pointerdown.
+  const unlock = () => { if (!engine.audio?.unlocked) engine.audio?.unlock?.(); };
+  const on = (type, fn, opt) => addEventListener(type, fn, { capture: true, passive: true, ...opt });
+
+  let blocked = false; // the press began before the dock was ready, so its click must not reach a control
+  on('pointerdown', e => {
+    blocked = !visible || root.classList.contains('cm-guard');
+    if (e.pointerType === 'mouse') mouseDown = true;
+    const a = document.activeElement;
+    if (a && a !== document.body && !a.contains(e.target)) a.blur();
+    show();
+    if (full.active()) full.retry();
+  });
+  on('pointerup', e => { if (e.pointerType === 'mouse') mouseDown = false; unlock(); rest(); });
+  on('click', e => { if (blocked && e.detail && dock.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, { passive: false });
+  on('pointercancel', e => { if (e.pointerType === 'mouse') mouseDown = false; rest(); });
+  on('blur', e => { if (e.target === window) { mouseDown = false; fingers = 0; } });
+  // Finger count comes from touch events: pointer events stop (pointercancel) once native scrolling takes over.
+  for (const t of ['touchstart', 'touchend', 'touchcancel']) on(t, e => { fingers = e.touches.length; rest(); });
+  on('pointermove', e => { if (visible && (e.movementX || e.movementY)) rest(); });
+  on('wheel', () => { if (visible) rest(); });
+  strip.el.addEventListener('scroll', rest, { passive: true });
+
+  on('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Alt|Meta|F\d+)$/.test(e.key)) return;
+    unlock();
+    if (e.key === 'Escape') { if (visible) hide(); return; }
+    const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight', was = visible;
+    show();
+    if (!was && e.key !== 'Tab') { e.preventDefault(); e.stopPropagation(); }
+    if (arrow && !dock.contains(document.activeElement)) { e.preventDefault(); e.stopPropagation(); strip.focusSelected(); }
+  }, { passive: false });
+
+  for (const t of ['contextmenu', 'dragstart']) on(t, e => e.preventDefault(), { passive: false });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { fingers = 0; mouseDown = false; saver.flush(); } });
+  addEventListener('pagehide', saver.flush);
+  addEventListener('resize', () => strip.centre());
+
+  open(current);
+  return { show, hide };
+}
