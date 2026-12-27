@@ -9,6 +9,8 @@ export async function seed(b, settings, width = 1920, height = 1080, opt = {}) {
   if (opt.media) await p.emulateMediaFeatures(opt.media);
   await p.goto('file:///D:/calm-mode/tools/ui-mock/index.html');
   await wait(600);
+  // the opening is tested on its own (opt.opening); every other test starts as a returning visitor
+  if (!opt.opening && (settings === null || typeof settings === 'object')) settings = { opened: true, ...settings };
   await p.evaluate(s => { if (s === null) localStorage.removeItem('calm-mode'); else localStorage.setItem('calm-mode', typeof s === 'string' ? s : JSON.stringify(s)); }, settings);
   if (opt.before) await p.evaluateOnNewDocument(opt.before);
   await p.reload(); await wait(700);

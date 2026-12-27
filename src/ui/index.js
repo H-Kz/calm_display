@@ -4,8 +4,11 @@ import { createSlider } from './slider.js';
 import { createStrip } from './strip.js';
 import { createClock } from './clock.js';
 import { createFullscreen } from './fullscreen.js';
+import { createOpening } from './opening.js';
 
 const IDLE = 5000;  // ms without input before the UI leaves
+const INTRO = 1500; // ms from the end of the opening until the dock shows itself once
+const WARM = 3000;  // ms the first scene runs behind the opening before it rests
 const GUARD = 500;  // ms after a reveal in which the dock ignores touches (second half of a double tap)
 
 const button = cls => {
@@ -69,6 +72,22 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
   };
   clockBtn.addEventListener('click', () => { settings.clock = !settings.clock; paintClock(); saver.soon(); });
 
+  // Mute works on the master volume, so scene changes, rare sounds and pauses cannot undo it. The engine glides to each
+  // value (time constant 0.1 s): silent after about 0.3 s; two steps on the way back make it about 0.6 s.
+  const muteBtn = button('cm-mute-button');
+  muteBtn.setAttribute('aria-label', '消音');
+  let rise = 0;
+  const applyMute = first => {
+    muteBtn.setAttribute('aria-pressed', settings.muted);
+    muteBtn.firstChild.innerHTML = icon(settings.muted ? 'muted' : 'sound');
+    clearTimeout(rise);
+    if (first) { if (settings.muted) engine.audio.setVolume(0); return; }
+    engine.audio.setVolume(settings.muted ? 0 : .4);
+    if (!settings.muted) rise = setTimeout(() => engine.audio.setVolume(1), 220);
+  };
+  const toggleMute = () => { settings.muted = !settings.muted; applyMute(); saver.soon(); };
+  muteBtn.addEventListener('click', toggleMute);
+
   const fullBtn = button('cm-full-button');
   const paintFull = on => {
     fullBtn.setAttribute('aria-label', on ? '全画面を終了' : '全画面で表示');
@@ -110,16 +129,21 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
   const strip = createStrip({ scenes, thumbs, onSelect(id) { if (id !== current) open(id); strip.centre(true); } });
   engine.on('change', id => { if (!pending) { if (id !== current) present(id); } }); // our own request already shows
 
-  controls.append(level.el, bright.el, clockBtn, fullBtn);
+  const group = document.createElement('div');
+  group.className = 'cm-group';
+  group.append(muteBtn, clockBtn, fullBtn);
+  controls.append(level.el, bright.el, group);
   dock.append(controls, strip.el);
   root.append(clock, dock);
-  paintClock(); paintFull(full.active());
+  applyMute(true); paintClock(); paintFull(full.active());
 
   // visibility
+  let opening = null, intro = 0;
   let visible = false, idle = 0, guard = 0, mouseDown = false, fingers = 0;
   const held = () => mouseDown || fingers > 0 || !!dock.querySelector(':focus-visible');
   const rest = () => { clearTimeout(idle); if (visible) idle = setTimeout(() => (held() ? rest() : hide()), IDLE); };
   const show = () => {
+    clearTimeout(intro);
     if (!visible) {
       visible = true;
       root.classList.add('cm-visible', 'cm-guard');
@@ -145,8 +169,9 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
 
   let blocked = false; // the press began before the dock was ready, so its click must not reach a control
   on('pointerdown', e => {
-    blocked = !visible || root.classList.contains('cm-guard');
+    blocked = !!opening || !visible || root.classList.contains('cm-guard');
     if (e.pointerType === 'mouse') mouseDown = true;
+    if (opening) return;
     const a = document.activeElement;
     if (a && a !== document.body && !a.contains(e.target)) a.blur();
     show();
@@ -164,7 +189,9 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
 
   on('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Alt|Meta|F\d+)$/.test(e.key)) return;
+    if (opening) return; // it listens for Enter and Space itself
     unlock();
+    if (e.key.toLowerCase() === 'm') { if (!e.repeat) toggleMute(); show(); return; } // the dock appears, so the new state is seen
     if (e.key === 'Escape') { if (visible) hide(); return; }
     const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight', was = visible;
     show();
@@ -177,6 +204,22 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
   addEventListener('pagehide', saver.flush);
   addEventListener('resize', () => strip.centre());
 
+  // first launch
+  if (!settings.opened && !window.__calmBoot?.scene && window.__calmBoot?.opening !== false) {
+    let woken = false, warm = 0;
+    try {
+      opening = createOpening({
+        root,
+        onWake() { woken = true; clearTimeout(warm); engine.setPaused(false); unlock(); },
+        onEnter() { settings.opened = true; saver.soon(); },
+        onDone() { opening = null; html.classList.add('cm-idle'); intro = setTimeout(show, INTRO); },
+      });
+      html.classList.remove('cm-idle');
+      // once warmed up, the hidden scene stops drawing until the tap
+      open(current).then(() => { opening?.ready(); if (!woken) warm = setTimeout(() => engine.setPaused(true), WARM); });
+      return { show, hide };
+    } catch (e) { console.error('opening failed', e); opening = null; root.querySelector('.cm-opening')?.remove(); }
+  }
   open(current);
   return { show, hide };
 }

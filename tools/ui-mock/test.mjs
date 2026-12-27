@@ -79,7 +79,40 @@ try {
   }
   { // storage blocked, no fullscreen / wakeLock
     const p = await seed(b, null, 1920, 1080, { before: () => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); Object.defineProperty(document, 'fullscreenEnabled', { get: () => false }); } });
-    await p.mouse.click(900, 400); await wait(400); ok('works with storage blocked; no fullscreen button when unsupported', !p.errors.length && await vis(p) && await p.evaluate(() => document.querySelector('.cm-full-button').hidden)); await p.close();
+    ok('storage blocked: opening shown', await p.evaluate(() => !!document.querySelector('.cm-opening'))); await p.mouse.click(900, 400); await wait(2600);
+    ok('storage blocked: opening left', await p.evaluate(() => !document.querySelector('.cm-opening'))); await p.mouse.click(900, 400); await wait(400); ok('works with storage blocked; no fullscreen button when unsupported', !p.errors.length && await vis(p) && await p.evaluate(() => document.querySelector('.cm-full-button').hidden)); await p.close();
+  }
+  const op = p => p.evaluate(() => !!document.querySelector('.cm-opening'));
+  { // opening: first run with touch, double tap, dock once, second run
+    const p = await seed(b, null, 1920, 1080, { touch: true, opening: true }); await wait(3600);
+    ok('opening on first run: no dock, no clock on top, words shown', await op(p) && !await vis(p) && await p.evaluate(() => document.elementFromPoint(100, 100).closest('.cm-opening') && document.querySelector('.cm-op-words').innerText.replace(/\s+/g, ' ').trim()) === 'Calm Mode タップしてはじめる');
+    ok('opening rests the hidden scene, does not leave by itself', JSON.stringify((await log(p)).paused) === '[true]');
+    await p.evaluate(() => { window.__m = {}; const u = document.querySelector('.cm-ui'); addEventListener('pointerup', () => { __m.tap ??= performance.now(); }, true); new MutationObserver(() => { if (!document.querySelector('.cm-opening')) __m.gone ??= performance.now(); if (u.classList.contains('cm-visible')) __m.dock ??= performance.now(); else if (__m.dock) __m.hid ??= performance.now(); }).observe(u, { childList: true, attributes: true }); });
+    const c = await box(p, '.cm-mute-button'); await tap(p, c.cx, c.cy); await tap(p, c.cx, c.cy); const l = await log(p);
+    ok('opening tap: scene resumes, sound unlocks', l.paused.at(-1) === false && l.unlock === 1);
+    await wait(9600); const m = await p.evaluate(() => ({ g: Math.round(__m.gone - __m.tap), d: Math.round(__m.dock - __m.gone), h: Math.round(__m.hid - __m.dock) }));
+    ok('entry about 2.2 s, dock once 1.5 s later, gone after 5 s', Math.abs(m.g - 2250) < 200 && Math.abs(m.d - 1500) < 120 && Math.abs(m.h - 5000) < 150, JSON.stringify(m));
+    ok('opening (double) tap hits no control', (await log(p)).show.length === 1 && !(await store(p)).muted && (await store(p)).opened === true);
+    ok('nothing of the opening is left', !await op(p) && await p.evaluate(() => !document.getAnimations().some(a => a.effect.getComputedTiming().iterations === Infinity)));
+    await p.reload(); await wait(700); ok('second run goes straight to the scene', !await op(p)); await p.close();
+  }
+  { // tap while the scene is still being prepared; finger resting through the entry
+    const p = await seed(b, null, 1920, 1080, { touch: true, opening: true, before: () => { window.__slow = 3500; } });
+    await tap(p, 700, 600); await wait(1500); const glow = await p.evaluate(() => +getComputedStyle(document.querySelector('.cm-op-more')).opacity), held = await op(p); await wait(4600);
+    ok('tap during loading: ember brightens, then enters', held && glow > .3 && !await op(p), `glow ${glow.toFixed(2)}`); await p.close();
+    const q = await seed(b, null, 1920, 1080, { touch: true, opening: true }); await tap(q, 700, 600); await wait(200); await touch(q, 'touchStart', [[700, 600]]); await wait(3000); await touch(q, 'touchEnd', []); await wait(200);
+    const left = await op(q); await wait(8000); ok('finger resting through the entry: cleaned up, dock still hides', !left && !await vis(q)); await q.close();
+  }
+  { // keyboard and reduced motion
+    const p = await seed(b, null, 1920, 1080, { opening: true, media: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await p.keyboard.press('ArrowRight'); await wait(100); const stay = await op(p) && !await vis(p); await p.keyboard.press('Space'); await wait(1300);
+    ok('opening: Space enters, arrows do not; plain fade with reduced motion', stay && !await op(p)); await p.close();
+  }
+  { // mute
+    const p = await seed(b, { clock: false }, 1920, 1080, { touch: true }); await tap(p, 900, 300); await wait(700); const c = await box(p, '.cm-mute-button'), st = () => p.evaluate(() => [document.querySelector('.cm-mute-button').getAttribute('aria-pressed'), document.querySelector('.cm-mute-button svg').innerHTML.length]);
+    const s0 = await st(); await tap(p, c.cx, c.cy); await wait(500); const s1 = await st(), v1 = (await log(p)).volume; await p.reload(); await wait(700); const v2 = (await log(p)).volume, s2 = await st();
+    ok('mute: touch toggles, icon changes, survives reload', s0[0] === 'false' && s1[0] === 'true' && s0[1] !== s1[1] && v1.at(-1)[0] === 0 && v2[0][0] === 0 && s2[0] === 'true');
+    await p.keyboard.press('m'); await wait(500); ok('mute: M toggles and shows the dock', (await st())[0] === 'false' && (await log(p)).volume.at(-1)[0] === 1 && await vis(p)); await p.close();
+    const q = await seed(b, { muted: 'yes' }); ok('mute: invalid stored value = sound on', !(await log(q)).volume.length); await q.close();
   }
   { // clock rollover and sleep
     const p = await seed(b, { clock: true }, 1280, 720, { before: () => { const D = Date; window.__off = new D(2026, 11, 31, 23, 59, 57).getTime() - D.now(); window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(D.now() + window.__off); } static now() { return D.now() + window.__off; } }; } });
@@ -122,6 +155,12 @@ try {
     const s = await box(p, '.cm-track'), edge = await box(p, '.cm-fill'), F = await px(p, { x: edge.x + edge.w * .5, y: s.cy - 5, w: 20, h: 10 }), T = await px(p, { x: edge.x + edge.w + 20, y: s.cy - 5, w: 20, h: 10 }), ft = cr(F[100], T[100]);
     ok(`contrast ${scene} @${br}`, Math.min(h, ht, v, i, f, ft) >= 3, `always-on time ${ht.toFixed(1)} date ${h.toFixed(1)} | date ${v.toFixed(1)} slider icon ${i.toFixed(1)} button ${f.toFixed(1)} fill/track ${ft.toFixed(1)}`);
     await p.close();
+  }
+  for (const [w, h] of [[1920, 1080], [1280, 720], [1024, 768], [2560, 1080], [390, 844], [844, 390]]) { // opening text: dimmest moment of the breath (title 0.74), ring at its widest
+    const p = await seed(b, null, w, h, { opening: true });
+    const r = await p.evaluate(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = 5600 * 3; } const q = s => document.querySelector(s).getBoundingClientRect(), t = document.createRange(), o = []; for (const s of ['.cm-op-title span', '.cm-op-hint']) { t.selectNodeContents(document.querySelector(s)); const r = t.getBoundingClientRect(); o.push(r.left >= 12 && r.right <= innerWidth - 12 && r.bottom <= innerHeight - 12); } const l = q('.cm-op-light'), u = q('.cm-op-ring').width; return { fit: o.every(Boolean), dim: +getComputedStyle(document.querySelector('.cm-op-title span')).opacity, gap: Math.round(q('.cm-op-title').top - l.top - document.querySelector('.cm-op-ring').offsetWidth / 2) }; });
+    const t = await measure(p, '.cm-op-title', '.cm-op-words'), n = await measure(p, '.cm-op-hint', '.cm-op-words');
+    ok(`opening ${w}x${h}`, r.fit && r.gap >= 0 && r.dim < .76 && t >= 4.5 && n >= 4.5, `dimmest title ${t.toFixed(1)}:1, hint ${n.toFixed(1)}:1, ring to title ${r.gap} px`); await p.close();
   }
   { const p = await seed(b, null); ok('no title attributes, all controls labelled', await p.evaluate(() => !document.querySelector('.cm-ui [title]') && [...document.querySelectorAll('.cm-ui button,.cm-ui [role=slider]')].every(e => /[ぁ-んァ-ヶ一-龠]/.test(e.getAttribute('aria-label'))))); await p.close(); }
 } finally { await b.close(); }

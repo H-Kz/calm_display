@@ -25,6 +25,9 @@ const shapes = {
   brightness: ring(12, 12, 4.2) + '<path d="M12 7.800a4.2 4.2 0 0 1 0 8.400z" fill="currentColor" stroke="none"/>' + p('M12 2.600v1.900M12 19.500v1.900M2.6 12h1.900M19.5 12h1.900M5.350 5.350l1.350 1.350M17.3 17.300l1.350 1.350M18.650 5.350 17.3 6.700M6.7 17.300l-1.350 1.350'),
   clock: ring(12, 12, 8.6) + p('M12 7.200V12l3.2 2.2'),
   clockOn: '<circle cx="12" cy="12" r="8.6" fill="currentColor"/><path d="M12 7.200V12l3.2 2.2" class="cm-knock"/>',
+  // two different drawings, so the state reads without the filled button behind it
+  sound: p('M3.8 9.6v4.8h3.4l4.6 3.8V5.8L7.2 9.6z') + p('M15.2 9.2a4.2 4.2 0 0 1 0 5.6M18 6.6a8 8 0 0 1 0 10.8'),
+  muted: '<mask id="cm-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path d="M0 0h24v24H0z" fill="#fff" stroke="none"/><path d="M4.4 4.2 20 19.8" stroke="#000" stroke-width="4.6"/></mask><path d="M4.4 9.2v5.6h4l5.8 4.8V4.4L8.4 9.2z" fill="currentColor" stroke-width="1.2" mask="url(#cm-cut)"/>' + p('M4.4 4.2 20 19.8'),
   fullscreen: p('M4.2 9.400V6a1.8 1.8 0 0 1 1.8-1.800h3.400M14.6 4.200H18A1.8 1.8 0 0 1 19.8 6v3.400M19.8 14.600V18a1.8 1.8 0 0 1-1.8 1.800h-3.400M9.4 19.800H6A1.8 1.8 0 0 1 4.2 18v-3.4'),
   exit: p('M9.2 4v3.400a1.8 1.8 0 0 1-1.8 1.800H4M20 9.200h-3.400a1.8 1.8 0 0 1-1.8-1.800V4M14.8 20v-3.400a1.8 1.8 0 0 1 1.8-1.800H20M4 14.800h3.400a1.8 1.8 0 0 1 1.8 1.800V20'),
 };

@@ -47,13 +47,13 @@ const thumbs = {};
 for (const { id } of scenes) { const c = document.createElement('canvas'); c.width = 320; c.height = 180; paint(c, id); thumbs[id] = c.toDataURL('image/webp', .85); }
 
 const canvas = document.querySelector('#stage'), shade = document.querySelector('#shade'), subs = {}, levels = {};
-const log = window.__log = { show: [], level: [], bright: [], unlock: 0 };
+const log = window.__log = { show: [], level: [], bright: [], volume: [], paused: [], unlock: 0 };
 const engine = window.__engine = {
   mode: 'webgl', current: null,
-  async show(id) { log.show.push(id); this.current = id; canvas.width = 1920; canvas.height = 1080; paint(canvas, id); subs.change?.forEach(f => f(id)); await new Promise(r => setTimeout(r, 300)); subs.ready?.forEach(f => f(id)); },
+  async show(id) { log.show.push(id); this.current = id; canvas.width = 1920; canvas.height = 1080; paint(canvas, id); subs.change?.forEach(f => f(id)); await new Promise(r => setTimeout(r, window.__slow || 300)); subs.ready?.forEach(f => f(id)); },
   setLevel(id, v) { levels[id] = v; log.level.push([id, v]); }, getLevel: id => levels[id] ?? .6,
   setBrightness(v) { log.bright.push(v); shade.style.opacity = (1 - v) * .84; },
-  audio: { unlocked: false, unlock() { log.unlock++; this.unlocked = true; }, setVolume() {} },
-  on(e, f) { (subs[e] ||= new Set()).add(f); return () => subs[e].delete(f); }, setPaused() {},
+  audio: { unlocked: false, unlock() { log.unlock++; this.unlocked = true; }, setVolume(v) { log.volume.push([v, performance.now()]); } },
+  on(e, f) { (subs[e] ||= new Set()).add(f); return () => subs[e].delete(f); }, setPaused(b) { log.paused.push(b); },
 };
 createUI({ root: document.querySelector('#ui'), engine, scenes, thumbs });

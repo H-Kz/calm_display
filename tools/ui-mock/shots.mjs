@@ -9,7 +9,7 @@ const b = await launch();
 try {
   for (const [name, w, h, scene, stay] of jobs) {
     if (process.argv[2] && !name.includes(process.argv[2])) continue;
-    const p = await seed(b, { scene, clock: true, brightness: 1, levels: { snow: .35 } }, w, h);
+    const p = await seed(b, { scene, clock: true, muted: name === "dark", brightness: 1, levels: { snow: .35 } }, w, h);
     if (!stay) { await p.mouse.click(w * .7, h * .3); await new Promise(r => setTimeout(r, 900)); }
     await p.screenshot({ path: `D:/calm-mode/shots/ui-${name}.png` });
     await p.close();
