@@ -167,9 +167,11 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
   const unlock = () => { if (!engine.audio?.unlocked) engine.audio?.unlock?.(); };
   const on = (type, fn, opt) => addEventListener(type, fn, { capture: true, passive: true, ...opt });
 
-  let blocked = false; // the press began before the dock was ready, so its click must not reach a control
+  let blocked = false, away = false; // away: the press began on the picture while the dock was up, so a tap puts the dock away
+  // blocked: the press began before the dock was ready, so its click must not reach a control
   on('pointerdown', e => {
     blocked = !!opening || !visible || root.classList.contains('cm-guard');
+    away = !blocked && !dock.contains(e.target);
     if (e.pointerType === 'mouse') mouseDown = true;
     if (opening) return;
     const a = document.activeElement;
@@ -178,7 +180,7 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
     if (full.active()) full.retry();
   });
   on('pointerup', e => { if (e.pointerType === 'mouse') mouseDown = false; unlock(); rest(); });
-  on('click', e => { if (blocked && e.detail && dock.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, { passive: false });
+  on('click', e => { if (blocked && e.detail && dock.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } else if (away && e.detail && !dock.contains(e.target)) hide(); away = false; }, { passive: false });
   on('pointercancel', e => { if (e.pointerType === 'mouse') mouseDown = false; rest(); });
   on('blur', e => { if (e.target === window) { mouseDown = false; fingers = 0; } });
   // Finger count comes from touch events: pointer events stop (pointercancel) once native scrolling takes over.
