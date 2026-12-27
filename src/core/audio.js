@@ -64,6 +64,7 @@ export class AudioKit {
       while (t.next < now + .15 && guard++ < 40 && this.timers.includes(t)) { this.at = Math.max(t.next, now); t.fn(this.at); this.at = 0; t.next += t.min + (t.max - t.min) * this.api.rng(); } }
   }
   rare(kind, seed) { if (!this.dead) this.handle?.rare?.(kind, seed); }
+  touch(p, s) { if (!this.dead) this.handle?.touch?.(p, s); }
   sources() { let n = 0; for (const x of this.nodes) if (typeof x.stop === 'function') n++; return n; }
   kill() {
     if (this.dead) return; this.dead = true; this.timers.length = 0; this.handle = null;

@@ -212,6 +212,14 @@ class Engine {
   }
   layout() { const W = innerWidth, H = innerHeight, w = Math.max(W, H * 16 / 9); this.canvas.style.width = Math.ceil(w) + 'px'; this.canvas.style.height = Math.ceil(w * 9 / 16) + 'px'; }
 
+  // ---------- touch ----------
+  // Scenes with def.touch react to a finger on the picture. x,y: 0..1 in the scene's own picture, y up; phase: down | move | up
+  get touchable() { const a = this.active; return !!(a && a.def.touch && !a.fallback && a.inst.touch && !this.paused && !this.lost && this.mix > .5); }
+  touch(clientX, clientY, phase = 'down') {
+    if (!this.touchable) return false; const r = this.canvas.getBoundingClientRect(), p = { x: (clientX - r.left) / r.width, y: 1 - (clientY - r.top) / r.height, phase };
+    const hit = this.active.inst.touch(p, this.f); if (hit) try { this.audio.kit?.touch?.(p, hit); } catch (e) { console.warn('touch sound', e); } return !!hit;
+  }
+
   // ---------- context loss ----------
   async onLost() {
     if (this.lost) return; this.lost = true; cancelAnimationFrame(this.rafId); this.rafId = 0; this.canvas.style.visibility = 'hidden'; const id = this.current;

@@ -22,7 +22,7 @@ ${HEAD}
 uniform float uH; void main(){ bool up=aR.w>.62; float t=uDive.z-(up?${(TUP - THIT).toFixed(2)}:0.)-aR.x*.07; float a=aR.y*6.2832, s=.12+.55*aR.z; vec3 v=vec3(cos(a)*s,(up?1.0:1.7)*(.35+.9*aR.x*aR.w),sin(a)*s); float y=v.y*t-4.9*t*t; vec2 g=uDive.xy+v.xz*t; vec2 q=wscr(g); q.y+=y*F/g.y; vA=step(0.,t)*step(-.002,y)*step(.001,uDive.w); gl_Position=vec4(q*2.-1.,0.,1.); gl_PointSize=vA<.5?0.:(.004+.007*aR.z)*F/g.y*uH; }`;
 export default {
   id: 'stream', name: '清流と滝', kind: 'hybrid', why: '実在の渓流の写真素材(CC0)が最も本物らしいため、写真を土台に、水の流れ・波紋・屈折・光の網だけをWebGLで動かす。',
-  wrap: 3600, // seconds until its time restarts; the engine dissolves over it
+  wrap: 3600, touch: true, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '水量', icon: 'water', def: .5 },
   assets: ['stream/plate.webp', 'stream/flow.webp', 'stream/mask.webp', 'stream/falls.webp', 'stream/lo.webp', 'stream/hi.webp'],
   credits: [{ what: '渓流の360度写真 Monbachtal Riverbank (Andreas Mischok)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/monbachtal_riverbank' }],
@@ -42,7 +42,10 @@ export default {
     const spring = new Spring(s, sv, env.rng('spring'), U.uRing.value); const spl = points(150, SPL_V, 'in float vA; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float a=(1.-r)*vA*.85; fragColor=vec4(vec3(.72,.74,.70)*a,a*.8); }');
     const kf = env.sprite(env.paint(1024, 256, (c, w, h) => paintBird(c, w, h, env.rng('kf')), { sprite: true }), { frames: [4, 1], h: .082, tint: [.62, .56, .50], fog: [.2, .2, .15], fogAmt: .05, rim: [.45, .42, .3], rimDir: [.0, .012] });
     const wr = x => x - Math.floor(x); const adv = [0, 0, 0, 0]; let flowT = 0, turn = 0;
+    let lastT = -9;
     return {
+      touch(p, f) { // only on the pool in front, not on rocks above it
+        if (p.phase === 'up' || p.y > .50 || (p.phase === 'move' && f.t - lastT < .22)) return 0; lastT = f.t; const w = world(p.x, p.y); spring.drop(w[0], w[1], cur(w[0], w[1]), p.phase === 'down' ? 1 : .6); return p.phase === 'down' ? 1 : .4; },
       update(f) {
         env.signal.throwIfAborted(); const t = f.t, k = f.reduced ? .5 : 1; const T = (t % 3600) * k, dt = f.dt * k, n = Math.floor(t / 3600), S = .55 + .95 * f.level; if (n !== turn) { turn = n; flowT = 0; adv.fill(0); }
         U.uT.value = T; U.uLevel.value = f.level; flowT += dt * (.8 + .5 * f.level); adv[0] += dt * S / 1.6; adv[1] += dt * S; adv[2] += dt * S / 2.4; adv[3] += dt * (.75 + .5 * f.level); U.uAdv.value.fromArray(adv);
@@ -65,6 +68,7 @@ export default {
     a.every(9, 26, when => { const t = when ?? a.ctx.currentTime, n = 3 + a.rng() * 4 | 0, b = 3000 + 1500 * a.rng(), p = a.rng() * 1.8 - .9; for (let i = 0; i < n; i++) a.tone({ freq: b * (1 + .16 * (a.rng() - .5)), glide: .8 + .35 * a.rng(), dur: .11 + .05 * a.rng(), gain: .006 + .004 * a.rng(), attack: .015, pan: p, when: t + i * (.16 + .05 * a.rng()), to: hall }); });
     return {
       level(v) { f1.set(.07 + .16 * v); f2.set(.011 + .025 * v); low.set(.07 + .15 * v); brook.set(.115 + .04 * v); brook.rate(.75 + .5 * v); near.set(.035 + .055 * v); near.rate(1 + .7 * v); },
+      touch(p, s) { const t = a.ctx.currentTime, q = p.x - .5; a.tone({ freq: 480 + 260 * a.rng(), glide: 2.0, dur: .13, gain: .06 * s, attack: .004, pan: q, when: t, to: hall }); a.tone({ freq: 760 + 300 * a.rng(), glide: 1.6, dur: .09, gain: .03 * s, attack: .004, pan: q, when: t + .09 }); a.burst({ type: 'bandpass', freq: 1700, q: .7, dur: .25, attack: .004, decay: .04, gain: .07 * s, pan: q, when: t }); },
       rare() { const t = a.ctx.currentTime; for (const [d, n] of [[.5, 2], [T0 - .7, 1], [TUP + .5, 3]]) for (let i = 0; i < n; i++) a.tone({ freq: 6100, glide: .86, dur: .13, gain: .022, attack: .01, pan: .1, when: t + d + i * .21, to: hall }); a.burst({ type: 'bandpass', freq: 1300, q: .5, dur: .7, attack: .006, decay: .13, gain: .42, pan: .15, when: t + THIT }); a.tone({ freq: 300, glide: 2.1, dur: .14, gain: .08, attack: .01, pan: .15, when: t + THIT + .06 }); a.burst({ type: 'bandpass', freq: 1900, q: .5, dur: .5, attack: .02, decay: .1, gain: .2, pan: .15, when: t + TUP }); },
     };
   },

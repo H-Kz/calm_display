@@ -26,8 +26,8 @@ const PANE = GLASS_GLSL + `uniform sampler2D tBg,tSoft,tFog; uniform float uLeve
 void main(){ Glass g=glass(vUv,mix(.40,.86,uLevel)+.30*fbm(vUv*vec2(4.,2.6)+9.,2)); vec2 a=vec2(9./16.,1.);
   vec3 clear=mix(textureLod(tBg,vUv,1.).rgb,texture(tSoft,vUv).rgb,.18);
   // condensation: a thin veil of tiny beads. scatters the view, thicker low and at the sides
-  float big=fbm(vUv*vec2(3.2,2.4)+4.,3); float side=smoothstep(.55,.02,vUv.y)*.35+smoothstep(.32,.5,abs(vUv.x-.5))*.4; float co=sat(g.cond*(.20+side+.5*big)+.01); float gr=hash21(floor(gl_FragCoord.xy/1.5))-.5;
-  vec3 fog=texture(tFog,vUv).rgb; vec3 c=mix(clear,fog*1.03+.006,co*.80); c*=1.+gr*.05*co;
+  float big=fbm(vUv*vec2(3.2,2.4)+4.,3); float side=smoothstep(.55,.02,vUv.y)*.35+smoothstep(.32,.5,abs(vUv.x-.5))*.4; float co=sat(g.cond*(.20+side+.5*big)+.01); co=max(co,g.fog*(.72+.35*big)); float gr=hash21(floor(gl_FragCoord.xy/1.5))-.5;
+  vec3 fog=texture(tFog,vUv).rgb; vec3 c=mix(clear,fog*1.03+.006,co*.80); c=mix(c,vec3(luma(textureLod(tFog,vUv,0.).rgb)*.55+.17)*vec3(.95,1.,1.02),g.fog*(.50+.35*big)); c*=1.+gr*.05*co;
   // contact shadow around large drops
   c*=1.-.16*g.edge;
   float r=length(g.n), k=g.cov; vec2 n=g.n*min(1.,1./max(r,1e-3));
@@ -48,7 +48,7 @@ const boltPaint = (rng, w, h) => ctx => {
 export default {
   id: 'rainforestglass', name: '雨の森', kind: 'hybrid',
   why: '森と霧は写真のような絵の層を重ね、ガラスの雨粒は1粒ずつ計算して背景を屈折させる方が、全部を3Dにするより本物に近いため。',
-  wrap: 7200, // seconds until its time restarts; the engine dissolves over it
+  wrap: 7200, touch: true, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '雨量', icon: 'rain', def: .55 }, thunder: true, rares: [],
   assets: ['rainforestglass/forest.webp', 'rainforestglass/depth.webp', 'rainforestglass/lo.webp', 'rainforestglass/hi.webp'],
   credits: [{ what: 'Fir Tree 01 (rendered to the forest layers)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/fir_tree_01' }],
@@ -65,7 +65,7 @@ export default {
     const pane = env.quad(PANE, { tBg: V(bg.texture), tSoft: V(soft.texture), tFog: V(fog.texture), tDrops: V(glass.drops), tWipe: V(glass.wipe), tMicro: V(glass.micro), uLevel: V(.5), uFlash: V(0) });
     let seed = -1, lv = .5;
     return {
-      feedback: true,
+      feedback: true, touch: p => glass.wipeAt(p),
       update(f) {
         const T = f.thunder; lv = f.level; let fl = 0, bo = 0;
         if (T) { if (T.seed !== seed) { seed = T.seed; const r = env.rng('b' + seed); bolt.redraw(boltPaint(r, 1024, 1024)); const w = .30 + .08 * r(); qB.uniforms.uBoltP.value.set(.16 + (.68 - w) * r(), .56, w, .46); }
@@ -81,9 +81,10 @@ export default {
   audio(a) {
     const to = soft(a), room = a.reverb({ dur: 3.8, tone: .12, wet: .9 }), glass = a.filter('lowpass', 2600, .4, to);
     const rain = a.rain({ gain: .2, freq: 3200, to }), far = a.noise('brown', { to, gain: .16, type: 'lowpass', freq: 420 }), wind = a.wind({ gain: .1, freq: 260, to }); a.drift(rain, .045, 1.4); a.drift(far, .05, .9);
-    let lv = .5; a.every(.07, .5, w => { if (a.rng() > .35 + .65 * lv) return; const f = 900 + 1500 * a.rng(); a.burst({ type: 'bandpass', freq: f, q: 3 + 4 * a.rng(), dur: .06, decay: .010 + .012 * a.rng(), gain: .03 + .07 * a.rng() ** 3, pan: a.rng() * 1.6 - .8, to: glass, when: w }); }); // drops on the pane
+    let rubAt = 0, lv = .5; a.every(.07, .5, w => { if (a.rng() > .35 + .65 * lv) return; const f = 900 + 1500 * a.rng(); a.burst({ type: 'bandpass', freq: f, q: 3 + 4 * a.rng(), dur: .06, decay: .010 + .012 * a.rng(), gain: .03 + .07 * a.rng() ** 3, pan: a.rng() * 1.6 - .8, to: glass, when: w }); }); // drops on the pane
     a.every(5, 13, w => a.tone({ freq: 620 + 500 * a.rng(), glide: .7, dur: .12, gain: .010, attack: .003, pan: a.rng() - .5, when: w, to: room })); // gutter drip
     return { level(v) { lv = v; rain.set(.07 + .25 * v); rain.setFreq(2300 + 2600 * v); far.set(.08 + .16 * v); wind.set(.07 + .08 * v); },
+      touch(p, s) { if (p.phase === 'down') a.burst({ type: 'bandpass', freq: 520, q: .8, dur: .2, attack: .01, decay: .03, gain: .05, pan: p.x - .5 }); else if (a.ctx.currentTime - rubAt > .09) { rubAt = a.ctx.currentTime; a.burst({ type: 'bandpass', freq: 1500 + 700 * s, q: 1.2, dur: .22, attack: .05, decay: .05, gain: .020 + .03 * s, pan: p.x - .5 }); } }, // a fingertip on wet glass
       rare(kind, seed) { if (kind !== 'thunder') return; const t = a.ctx.currentTime + 1.7 + 1.6 * seed, r = a.rng(seed), low = a.filter('lowpass', 190, .5, to); // soft, late, rolling
         a.burst({ kind: 'brown', type: 'lowpass', freq: 130, q: .5, attack: .5, dur: 6, decay: 1.5, gain: .42, pan: seed - .5, when: t, to: low }); for (let i = 0; i < 6; i++) a.burst({ kind: 'brown', type: 'lowpass', freq: 90 + 90 * r(), q: .7, attack: .25 + .3 * r(), dur: 3.4, decay: .5 + .5 * r(), gain: .10 + .16 * r(), pan: r() * 1.2 - .6, when: t + .4 + i * .7 + r() * .5, to: low }); } };
   },

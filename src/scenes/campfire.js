@@ -43,6 +43,12 @@ void main(){ float per=mix(3.4,9.,aSeed.y), x=uT/per+aSeed.z*7., k=mod(floor(x),
   float w=mix(.0010,.0017,h(k+9.)); vec2 o=t*position.y*(L*.5+w)+n*position.x*w; vP=position.xy; float b=on*(1.-smoothstep(.45,1.,a))*smoothstep(0.,.04,a)*(.75+.25*sin(uT*19.+k)); vC=mix(vec3(1.,.20,.02),vec3(1.,.52,.16),1.-a)*b*3.2;
   gl_Position=vec4((p+o*vec2(.5625,1.))*2.-1.,0.,1.); if(on<.5) gl_Position=vec4(2.,2.,0.,1.); }`;
 const SPF = `precision highp float; in vec3 vC; in vec2 vP; out vec4 o; void main(){ o=vec4(vC*exp(-dot(vP,vP)*2.6),0.); }`;
+// touch: a handful of sparks thrown up at once, on top of the steady ones. uB = seconds since the touch, strength, x, y
+const BURST = 4, BPV = `precision highp float; in vec3 position; in vec4 aSeed; uniform vec4 uB[${BURST}]; out vec3 vC; out vec2 vP;
+vec2 path(float t,vec4 s,vec4 b){ float u=(s.x-.5)*2., k=1.-exp(-t*1.5); return vec2(b.z+(s.x-.5)*.07+u*.13*k*(.4+s.y)+.012*sin(t*(5.+8.*s.z)+s.y*40.)*t,b.w+(.16+.52*s.y*b.y)*k/1.0*1.15-.035*t*t); }
+void main(){ int i=min(int(aSeed.w*${BURST}.),${BURST - 1}); vec4 b=uB[i]; float t=b.x-aSeed.z*.28, life=mix(.7,2.3,fract(aSeed.x*17.3+aSeed.y*5.1)), a=t/life; float on=step(0.,t)*step(a,1.)*step(.01,b.y)*step(fract(aSeed.w*91.7),.15+.85*b.y);
+  vec2 p=path(t,aSeed,b),p2=path(t-.03,aSeed,b),d=(p-p2)*vec2(1.7778,1.); float L=length(d)+1e-5; vec2 q=d/L,n=vec2(-q.y,q.x); float w=mix(.0012,.0022,aSeed.y); vec2 o=q*position.y*(L*.6+w)+n*position.x*w; vP=position.xy; vC=mix(vec3(1.,.18,.02),vec3(1.,.55,.17),1.-a)*on*(1.-smoothstep(.35,1.,a))*3.6;
+  gl_Position=vec4((p+o*vec2(.5625,1.))*2.-1.,0.,1.); if(on<.5) gl_Position=vec4(2.,2.,0.,1.); }`;
 const H = 410 / 1080; // height of one cat frame on screen
 const BOX = [.255, .252, .49, .49 * 16 / 9], ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 // smooth 1D noise, -1..1
@@ -62,7 +68,7 @@ const catSheet = sheet('campfire/cat.webp', 7, 7);
 
 export default {
   id: 'campfire', name: '焚き火', kind: '3d', why: '炎・光・影が互いに影響し合うので、3Dの光の計算と炎の流体シミュレーションで作ると本物に最も近づく。',
-  wrap: 3600, // seconds until its time restarts; the engine dissolves over it
+  wrap: 3600, touch: true, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '火の強さ', icon: 'flame', def: .6 },
   assets: ['campfire/base.webp', 'campfire/share.webp', 'campfire/masks.webp', 'campfire/cat.webp'],
   credits: [
@@ -77,17 +83,22 @@ export default {
     const r = env.rng('sparks'), N = 34, seed = new Float32Array(N * 4).map(() => r()), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = N;
     const sm = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SPV, fragmentShader: SPF, uniforms: { uT: { value: 0 }, uLevel: { value: .6 } }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     const sparks = new THREE.Mesh(g, sm); sparks.frustumCulled = false; const scene = new THREE.Scene(), cam = new THREE.Camera(); scene.add(sparks);
+    const bn = 300, bg = new THREE.InstancedBufferGeometry(), uB = { value: Array.from({ length: BURST }, () => new THREE.Vector4(99, 0, .5, .4)) }; bg.setAttribute('position', g.attributes.position); bg.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(bn * 4).map(() => r()), 4)); bg.instanceCount = bn;
+    const bursts = new THREE.Mesh(bg, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: BPV, fragmentShader: SPF, uniforms: { uB }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, name: 'burst' })); bursts.frustumCulled = false; scene.add(bursts); let next = 0, flare = 0;
     const sprite = o => env.sprite(cat, { frames: [7, 7], h: H, anchor: [.5, 0], rimDir: [.001, .014], ...o }), A = sprite(), B = sprite(), sh = sprite({ soft: 3.2, tint: [0, 0, 0] });
     let light = 1;
     return { feedback: true,
+      touch(p) { // the closer to the fire, the livelier; a touch far away only stirs it a little
+        if (p.phase !== 'down') return 0; const d = Math.hypot((p.x - .5) * 1.78, p.y - .42), s = Math.max(.22, 1 - Math.max(0, d - .12) * 1.7); uB.value[next].set(0, s, .5 + Math.max(-.07, Math.min(.07, (p.x - .5) * .5)), .37); next = (next + 1) % BURST; flare = Math.min(1, flare + .7 * s); return s; },
       update(f) {
         F = f; acc = Math.min(acc + f.dt, .05); steps = 0; while (acc >= 1 / 60 - 1e-4) { acc -= 1 / 60; steps++; }
-        const t = f.t, l = f.level, k = f.reduced ? .4 : 1, slow = n1(t * .35, 3), I = (.42 + .95 * l) * (1 + k * (.10 * slow + .13 * n1(t * 1.7, 17) + .10 * n1(t * 4.3, 31) + .045 * n1(t * 9.1, 47))), s = k * (.30 * n1(t * .9, 61) + .16 * n1(t * 3.1, 83));
+        for (const b of uB.value) b.x = Math.min(99, b.x + f.dt); bursts.visible = f.t === 0 || uB.value.some(b => b.x < 3); flare *= Math.exp(-f.dt * 1.1);
+        const t = f.t, l = f.level, k = f.reduced ? .4 : 1, slow = n1(t * .35, 3), I = (.42 + .95 * l + .30 * flare) * (1 + k * (.10 * slow + .13 * n1(t * 1.7, 17) + .10 * n1(t * 4.3, 31) + .045 * n1(t * 9.1, 47))), s = k * (.30 * n1(t * .9, 61) + .16 * n1(t * 3.1, 83));
         light = I; U.uI.value.set((.80 + .35 * l) * (1 + .10 * n1(t * .5, 5) + .06 * n1(t * 1.9, 7)), 2.05 * I * (1 + s), 2.05 * I * (1 - s)); U.uT.value = t % 3600; U.uLevel.value = l; U.uGlow.value = .75 + .55 * l; U.uSmoke.value = 1; sm.uniforms.uT.value = t % 3600; sm.uniforms.uLevel.value = l;
       },
       render(f, target) {
         if (warm && f.t > 0) { warm = false; for (let i = 0; i < 200; i++) { time += 1 / 60; fire.step(time, f.level); } } // the fire is already burning when the scene appears
-        for (; steps > 0; steps--) { time += 1 / 60; fire.step(time, f.level); }
+        for (; steps > 0; steps--) { time += 1 / 60; fire.step(time, Math.min(1, f.level + .32 * flare)); }
         U.tS.value = fire.texture; q.render(target);
         const R = f.rare; if (R) {
           const c = catAt(R.p * 10), a = Math.min(1, R.p * 10 / .5, (1 - R.p) * 10 / .9), i = Math.floor(c.f), w = c.f - i, nx = c.m === 'walk' ? (i + 1) % 24 : Math.min(48, i + 1), br = c.m === 'sleep' ? 1 + .016 * Math.sin((R.p * 10 - 4.9) * 2.4) : 1, y = .012, e = .55 + .45 * Math.min(1.5, light), dim = ss(.0, .16, c.x) * (1 - .5 * ss(.86, 1.05, c.x));
@@ -106,6 +117,7 @@ export default {
     a.every(9, 26, t => { a.burst({ type: 'lowpass', freq: 260, q: .8, dur: .3, decay: .06, gain: .13, attack: .004, when: t }); a.burst({ type: 'bandpass', freq: 1500, q: .7, dur: .5, decay: .12, gain: .028, attack: .02, when: t + .05 }); }); // a log settles
     return {
       level(v) { lv = v; cr.set(.27 + .07 * v); roar.set(.11 + .17 * v); flut.set(.018 + .036 * v); air.set(.03); },
+      touch(p, s) { const t = a.ctx.currentTime, n = 4 + Math.round(5 * s); for (let i = 0; i < n; i++) a.burst({ type: 'bandpass', freq: 900 + 2600 * a.rng(), q: 1.1, dur: .09, decay: .010 + .018 * a.rng(), gain: (.05 + .08 * a.rng()) * s, pan: p.x - .5, to: warm, when: t + .02 + a.rng() * a.rng() * .7 }); a.burst({ type: 'lowpass', freq: 330, q: .6, dur: 1.2, attack: .09, decay: .28, gain: .15 * s, when: t }); },
       rare() { const t = a.ctx.currentTime + 5; for (let i = 0; i < 5; i++) a.burst({ type: 'lowpass', freq: i % 2 ? 190 : 240, q: 1.4, kind: 'brown', dur: .5, attack: .16, decay: .13, gain: .06, pan: -.15, when: t + i * .46 }); }, // a quiet purr
     };
   },

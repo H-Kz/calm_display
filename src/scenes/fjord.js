@@ -5,7 +5,7 @@ import { levelled, shimmer } from './shared/levels.js';
 const HZ = .42, TW = 1.1547, CAM = 9;
 const VIEW = `const float HZ=${HZ}, TW=${TW}, CAM=${CAM}.; const vec3 SUN=normalize(vec3(-.80,.33,-.42));\n`;
 const COMP = VIEW + /* glsl */`
-uniform sampler2D tCol,tG,tD,tRC,tRG,tN,tBoat; uniform float uT,uMist; uniform vec4 uBoat; // boat: x, z, alpha, wake
+uniform sampler2D tCol,tG,tD,tRC,tRG,tN,tBoat; uniform float uT,uMist; uniform vec4 uRing[5]; uniform vec4 uBoat; // boat: x, z, alpha, wake
 float undist(float v){ return 15.*exp2(v*11.); }
 ${SKY_GLSL}
 vec4 cloud(vec2 p,float z,float seed,float soft){ vec2 q=vec2(p.x/2600.+seed*.37+uT*.00042*(1.+seed*.21),p.y/900.+seed*.61); float a=texture(tN,q).b; float b=texture(tN,q*vec2(2.7,2.1)-vec2(uT*.0009,uT*.0003)).a; return vec4(a,b,0,0); }
@@ -26,6 +26,7 @@ void main(){ vec4 g; g=texture(tG,vUv); float cov=g.g; vec3 c=vec3(0); if(cov>.0
     vec2 n=texture(tN,p/vec2(23.,31.)+vec2(uT*.006,uT*.004)).rg*.6+texture(tN,p.yx/vec2(9.,7.5)+vec2(-uT*.012,uT*.007)).gr*.5+texture(tN,p/vec2(3.1,2.7)+vec2(uT*.02,-uT*.013)).rg*.35;
     float amp=mix(.0065,.034,w); vec2 s=n*amp; float swell=.0022*sin(p.y*.11+p.x*.035+uT*.5+3.*texture(tN,p/400.).b); s.y+=swell;
     if(uBoat.w>0.){ vec2 b=p-uBoat.xy; float ast=-b.x; if(ast>-1.){ float arm=abs(abs(b.y)-ast*.36-.6); float e=uBoat.w*exp(-ast*.022)*smoothstep(-1.,2.,ast); float W=.35+ast*.045; s+=e*vec2(.03,.075)*sin((ast*.6-abs(b.y)*2.6)*1.5)*exp(-arm*arm/(W*W*6.)); s+=e*n*.09*exp(-b.y*b.y/(1.+ast*.05)); } }
+    for(int i=0;i<5;i++){ vec4 R=uRing[i]; if(R.w<.004) continue; vec2 d=p-R.xy; float r=length(d), R0=R.z*2.3, q=r-R0; if(abs(q)>7.) continue; s+=d/max(r,.2)*R.w*cos(q*2.1)*exp(-q*q*.14)*smoothstep(0.,1.2,r)*(q<0.?.75:1.); }
     float gy=-Y; vec3 rc=vec3(0); float blur=mix(.0015,.020,w)+.0012; 
     for(int i=0;i<3;i++){ float o=(float(i)-1.)*blur; vec2 u=vec2(vUv.x+s.x*.35/TW,2.*HZ-vUv.y+(s.y*1.9+o)/(TW*.5625)); u.y=max(u.y,HZ+.0015); u.y=u.y>.848?1.696-u.y:u.y; rc+=mirror(u)*(i==1?.44:.28); }
     float F=fresnel(gy/sqrt(1.+gy*gy)+max(s.y,0.)*.5,.02); F=mix(F,.62,.35); vec3 deep=vec3(.010,.028,.040)+vec3(.012,.03,.04)*w; vec3 wc=mix(deep,rc,F); 
@@ -33,7 +34,7 @@ void main(){ vec4 g; g=texture(tG,vUv); float cov=g.g; vec3 c=vec3(0); if(cov>.0
   fragColor=vec4(c,1.); }`;
 
 export default {
-  id: 'fjord', name: 'フィヨルド', kind: 'hybrid', why: '実際の標高データから山と水面の映り込みを一度だけ立体計算し、霧と水だけを毎フレーム動かすと写真に近くなるため。',
+  id: 'fjord', touch: true, name: 'フィヨルド', kind: 'hybrid', why: '実際の標高データから山と水面の映り込みを一度だけ立体計算し、霧と水だけを毎フレーム動かすと写真に近くなるため。',
   slider: { name: '霧の濃さ', icon: 'mist', def: .5 }, assets: ['land', 'land_g', 'land_d', 'mirror', 'mirror_g', 'boat', 'sky', 'lo', 'hi'].map(n => `fjord/${n}.webp`),
   credits: [{ what: '標高データ (3D Elevation Program)', source: 'U.S. Geological Survey', license: 'Public Domain', url: 'https://www.usgs.gov/3d-elevation-program' }, { what: '空 (belfast_sunset_puresky)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/belfast_sunset_puresky' }],
   post: { exposure: 1.15, bloom: .22, bloomThreshold: 1.1, vignette: .22, samples: 0 },
@@ -41,10 +42,12 @@ export default {
     const px = (n, srgb, o) => env.texture(`fjord/${n}.webp`, { srgb, repeat: false, mips: false, ...o });
     const [col, g, d, rc, rg, bt, sky, noise] = await Promise.all([px('land', true), px('land_g', false), px('land_d', false), px('mirror', true, { mips: true }), px('mirror_g', false), px('boat', true, { mips: true }), px('sky', true), tileNoise(env)]);
     const V4 = (...a) => ({ value: new THREE.Vector4(...a) }), v = x => ({ value: x });
-    const q = env.quad(COMP, { tCol: v(col), tG: v(g), tD: v(d), tRC: v(rc), tRG: v(rg), tBoat: v(bt), tN: v(noise), tSky: v(sky), uSkyR: V4(HZ, 1, .08, 1 / 260), uSkyK: V4(1, 1, 1, .035), uT: v(0), uMist: v(.5), uBoat: V4(0, 88, 0, 0) });
+    const q = env.quad(COMP, { tCol: v(col), tG: v(g), tD: v(d), tRC: v(rc), tRG: v(rg), tBoat: v(bt), tN: v(noise), tSky: v(sky), uSkyR: V4(HZ, 1, .08, 1 / 260), uSkyK: V4(1, 1, 1, .035), uT: v(0), uMist: v(.5), uRing: v(Array.from({ length: 5 }, () => new THREE.Vector4())), uBoat: V4(0, 88, 0, 0) });
+    const rings = q.uniforms.uRing.value, amp = rings.map(() => 0); let next = 0, lastT = -9;
     return {
+      touch(p, f) { if (p.phase === 'up' || p.y > HZ - .05 || (p.phase === 'move' && f.t - lastT < .3)) return 0; lastT = f.t; const z = CAM / ((HZ - p.y) * TW * .5625); rings[next].set((p.x - .5) * TW * z, z, 0, 0); amp[next] = p.phase === 'down' ? .17 : .09; next = (next + 1) % 5; return p.phase === 'down' ? 1 : .4; },
       update(f) { env.signal.throwIfAborted(); // engine may warm a scene that was cancelled during upload
-        const u = q.uniforms, R = f.rare; u.uT.value = f.t; u.uMist.value = f.level; const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+        const u = q.uniforms, R = f.rare; rings.forEach((r, i) => { if (amp[i] > 0) { r.z += f.dt; r.w = amp[i] * Math.min(1, r.z * 5) * Math.exp(-r.z * .42); if (r.z > 11) amp[i] = r.w = 0; } }); u.uT.value = f.t; u.uMist.value = f.level; const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
         if (R) u.uBoat.value.set(-58 + 52 * R.p, 88, ss(0, .06, R.p) * ss(1, .78, R.p), ss(0, .1, R.p) * ss(1, .7, R.p)); else u.uBoat.value.set(0, 88, 0, 0); },
       render(f, target) { q.render(target); },
     };
@@ -57,6 +60,7 @@ export default {
     a.every(28, 75, w => { const p = a.rng() * 1.4 - .7, f = 950 + 200 * a.rng(), n = 2 + (a.rng() * 2 | 0); for (let i = 0; i < n; i++) a.tone({ freq: f * (1 - i * .03), glide: .72, dur: .42, attack: .06, gain: .006, pan: p, when: w + i * .62, to: rv }); }); // far gull
     return {
       level(v) { air.set(.23 - .09 * v); air.setFreq(330 - 110 * v); lp.frequency.setTargetAtTime(1000 - 420 * v, a.ctx.currentTime, .6); falls.set(.026 - .012 * v); },
+      touch(p, s) { const t = a.ctx.currentTime, q = p.x - .5; a.tone({ freq: 330 + 160 * a.rng(), glide: 1.9, dur: .16, gain: .07 * s, attack: .005, pan: q, when: t, to: rv }); a.tone({ freq: 560 + 200 * a.rng(), glide: 1.5, dur: .1, gain: .03 * s, attack: .004, pan: q, when: t + .11, to: rv }); a.burst({ type: 'bandpass', freq: 900, q: .7, dur: .4, attack: .01, decay: .07, gain: .06 * s, pan: q, when: t }); },
       rare() { const t = a.ctx.currentTime, g = a.gain(0); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.8, t + 3.5); g.gain.linearRampToValueAtTime(.7, t + 6); g.gain.linearRampToValueAtTime(0, t + 10);
         const f = a.filter('lowpass', 260, .8, g); a.every(.21, .23, w => { if (w < t + 10) a.burst({ kind: 'brown', type: 'lowpass', freq: 210, q: 1.4, dur: .12, decay: .035, attack: .008, gain: .16, pan: -.5 + (w - t) * .06, to: f }); }); }, // slow single-cylinder engine
     };

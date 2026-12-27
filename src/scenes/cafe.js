@@ -32,7 +32,7 @@ const DISC_F = `precision highp float; in vec2 vP; in vec4 vC; in vec2 vD; out v
 const PANE = GLASS_GLSL + `uniform sampler2D tBg,tLamp,tStreet,tMask,tMirror; uniform float uT,uLevel,uCar;
 vec2 wisp(vec2 q,float s){ q.x+=.016*sin(q.y*13.-uT*.55+s)*smoothstep(0.,.14,q.y)+.030*snoise(vec2(q.y*4.2-uT*.16,s+uT*.045))*smoothstep(.0,.25,q.y); return q; }
 void main(){ float cover=texture(tMask,vUv).r; vec3 c=vec3(0);
-  if(cover<.998){ Glass g=glass(vUv,.40+.12*uLevel); vec3 bg=textureLod(tBg,vUv,0.).rgb; float low=smoothstep(.52,.36,vUv.y)*.55+smoothstep(.36,.5,abs(vUv.x-.5))*.25; vec3 hz=textureLod(tBg,vUv,5.).rgb; c=mix(bg,hz*1.1+.002,sat(g.cond*low)); // breath of condensation along the sill
+  if(cover<.998){ Glass g=glass(vUv,.40+.12*uLevel); vec3 bg=textureLod(tBg,vUv,0.).rgb; float low=smoothstep(.52,.36,vUv.y)*.55+smoothstep(.36,.5,abs(vUv.x-.5))*.25; vec3 hz=textureLod(tBg,vUv,5.).rgb; c=mix(bg,hz*1.1+.002,max(sat(g.cond*low),g.fog*.62)); // breath of condensation along the sill
     float r=length(g.n); vec2 n=g.n*min(1.,1./max(r,1e-3)); vec2 ru=vUv-n*vec2(9./16.,1.)*(.08+.20*r*r); ru.y=mix(ru.y,.70-n.y*.24,.6); vec3 lens=textureLod(tBg,clamp(ru,vec2(.004,.37),vec2(.996)),2.6).rgb*mix(1.25,.35,smoothstep(.6,1.02,r)); lens+=vec3(1.,.66,.36)*.10*exp(-dot(n-vec2(.3,.5),n-vec2(.3,.5))*22.);
     c=mix(c*(1.-.10*g.edge),lens,g.cov*mix(.55,.92,g.big));
     c+=texture(tMirror,vUv).rgb*2.*mix(.075,.10,uLevel)*smoothstep(1.04,.6,vUv.y); }
@@ -48,7 +48,7 @@ const CAR = r => { const right = r() < .5, far = r() < .5; return { right, x: 0,
 export default {
   id: 'cafe', name: '夜カフェの窓辺', kind: 'hybrid',
   why: '手前の木のカウンターとカップは事前に光を正確に計算した絵の方が写真に近く、外のぼけた光・雨粒・湯気だけをその場で動かすのが最も自然なため。',
-  wrap: 7200, // seconds until its time restarts; the engine dissolves over it
+  wrap: 7200, touch: true, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '明かり・湯気', icon: 'lights', def: .55 }, rares: [{ kind: 'umbrella', dur: 10, weight: 1 }],
   assets: ['cafe/lamp.webp', 'cafe/street.webp', 'cafe/mask.webp', 'cafe/mirror.webp'],
   credits: [{ what: 'Dark Wood texture (counter, rendered)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/dark_wood' }],
@@ -72,7 +72,7 @@ export default {
       glow = 0; for (const c of cars) { const e = Math.min(1, Math.max(0, (.5 - Math.abs(c.x - .5) + .12) * 9)), wh = [1, .86 - .1 * c.warm, .66 - .25 * c.warm], s = c.right ? 1 : -1; for (const [dx, col, k, kr] of [[.5, wh, 1.25, 1], [.42, wh, .8, .92], [-.5, [1, .10, .04], .62, .85], [-.43, [1, .10, .04], .40, .8]]) { const x = c.x + s * dx * c.len, br = c.b * k * (.6 + .5 * lv) * e; put(x, c.y, c.r * kr, 1, col, br, 0, c.warm); put(x, GL - .085 - (c.y - .6), c.r * 1.9, 2.6, col, br * .20, 1, c.warm + dx); } glow += .10 * e * Math.exp(-((c.x - .5) ** 2) * 9); }
       geo.instanceCount = n; aA.needsUpdate = aC.needsUpdate = aD.needsUpdate = true; };
     return {
-      feedback: true,
+      feedback: true, touch: p => glass.wipeAt(p, .038),
       update(f) { lv = f.level; T = f.t % 7200; const dt = f.dt; next -= dt; if (next <= 0) { if (cars.length < 3) { const c = CAR(R); c.x = c.right ? -.18 : 1.18; if (!cars.some(k => k.right === c.right && Math.abs(k.x - c.x) < .3)) cars.push(c); } next = 4 + 9 * R(); }
         for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; c.x += (c.right ? 1 : -1) * c.v * dt; if (c.x < -.2 || c.x > 1.2) cars.splice(i, 1); } if (dt) glass.step(dt, .10 + .10 * lv);
         fill(); mat.uniforms.uT.value = T; qBase.uniforms.uT.value = T; qBase.uniforms.uL.value = .42 + .42 * lv; const u = pane.uniforms; u.uT.value = T; u.uLevel.value = lv; u.uCar.value = glow;
@@ -87,7 +87,8 @@ export default {
     a.every(9, 22, w => { const n = 1 + (a.rng() * 2.4 | 0), p = a.rng() * 1.4 - .7; for (let i = 0; i < n; i++) { const f = 1900 + 1500 * a.rng(), t = w + i * (.09 + .16 * a.rng()), g = .004 + .007 * a.rng(); a.tone({ freq: f, dur: .35, gain: g, attack: .002, pan: p, when: t, to: room }); a.tone({ freq: f * 2.31, dur: .16, gain: g * .4, attack: .002, pan: p, when: t, to: room }); } }); // cups, far behind
     a.every(11, 26, w => { const p = a.rng() < .5 ? -1 : 1; a.burst({ kind: 'pink', type: 'lowpass', freq: 700, q: .3, attack: 2.2, dur: 7, decay: 1.5, gain: .10, pan: p * .5, when: w }); }); // a car on the wet road
     a.every(.5, 2.2, w => a.burst({ type: 'bandpass', freq: 900 + 900 * a.rng(), q: 5, dur: .05, decay: .012, gain: .02 + .02 * a.rng(), pan: a.rng() * 1.4 - .7, when: w, to: wall }));
-    return { level(v) { tone.set(.10 + .05 * v); hum.set(.003 + .001 * v); rain.set(.33 - .05 * v); },
+    let rubAt = 0; return { touch(p, s) { if (p.phase === 'down') a.burst({ type: 'bandpass', freq: 520, q: .8, dur: .2, attack: .01, decay: .03, gain: .05, pan: p.x - .5 }); else if (a.ctx.currentTime - rubAt > .09) { rubAt = a.ctx.currentTime; a.burst({ type: 'bandpass', freq: 1500 + 700 * s, q: 1.2, dur: .22, attack: .05, decay: .05, gain: .020 + .03 * s, pan: p.x - .5 }); } }, // a fingertip on wet glass
+      level(v) { tone.set(.10 + .05 * v); hum.set(.003 + .001 * v); rain.set(.33 - .05 * v); },
       rare(k, s) { const t = a.ctx.currentTime, d = s < .5 ? 1 : -1; for (let i = 0; i < 14; i++) a.burst({ kind: 'pink', type: 'bandpass', freq: 420 + 120 * a.rng(), q: 1.2, dur: .12, decay: .03, attack: .006, gain: .03 * Math.sin(Math.PI * (i + .5) / 14), pan: d * (-.8 + 1.6 * i / 14), when: t + .4 + i * .68, to: wall }); } };
   },
   fallback: { draw(fx, f) {

@@ -84,14 +84,22 @@ export default {
     };
   },
   audio(a) {
-    const air = a.wind({ gain: .32, freq: 300 }), leaf = a.noise('white', { gain: .046, type: 'bandpass', freq: 3600, q: .5 }), leaf2 = a.noise('pink', { gain: .19, type: 'bandpass', freq: 1500, q: .5 }), rv = a.reverb({ dur: 2.8, tone: .4, wet: .6 }), water = a.water({ gain: .11, freq: 900, rate: 5 });
-    a.drift(leaf, .032, 2.6); a.drift(leaf2, .085, 1.8); a.drift(air, .14, 1); void water;
-    a.every(3.5, 9, w => a.burst({ type: 'bandpass', freq: 2600 + a.rng() * 1600, q: .4, dur: 3.6, attack: 1.2, decay: 1, gain: .075, pan: a.rng() * 1.6 - .8, when: w }));                      // a gust moves through the crowns
-    const knock = (w, f, g, p) => { a.tone({ freq: f, glide: .93, dur: .34, gain: g, attack: .003, pan: p, to: rv, when: w }); a.tone({ freq: f * 2.71, glide: .95, dur: .12, gain: g * .35, attack: .002, pan: p, to: rv, when: w }); a.burst({ type: 'bandpass', freq: f * 3, q: 2, dur: .06, attack: .002, decay: .015, gain: g * .8, pan: p, when: w }); };
-    a.every(6, 19, w => { const p = a.rng() * 1.6 - .8, f = 210 + a.rng() * 190; for (let i = 0, n = 1 + a.rng() * 2.6 | 0; i < n; i++) knock(w + i * (.16 + a.rng() * .3), f * (1 + a.rng() * .12), .010 + a.rng() * .008, p); });                  // canes touching
-    a.every(48, 90, w => knock(w, 335, .045, .45));                                                                                                                                      // shishi-odoshi far off
+    // bamboo leaves are thin and dry: a bright, airy "saaa" that swells and dies with every gust, hardly any low rumble
+    const rv = a.reverb({ dur: 2.8, tone: .4, wet: .6 }), dry = a.filter('highpass', 900, .5), sheen = a.filter('lowpass', 9000, .4, dry), air = a.wind({ gain: .07, freq: 420 });
+    const leaf = a.noise('white', { gain: .13, type: 'bandpass', freq: 4600, q: .35, to: sheen }), leaf2 = a.noise('pink', { gain: .30, type: 'bandpass', freq: 2300, q: .45, to: dry }), water = a.water({ gain: .030, freq: 1300, rate: 1.1 });
+    a.drift(leaf, .065, 2.2); a.drift(leaf.freq, 900, 1.6); a.drift(leaf2, .13, 1.7); a.drift(air, .03, 1); void water; let lv = .5;
+    a.every(6, 13, w => { const p = a.rng() * 1.2 - .6, k = (.7 + .6 * a.rng()) * (1.1 - .25 * lv), up = 1.1 + 1.1 * a.rng(), n = 3; // one gust: it runs through the crowns from one side to the other, brighter at its height
+      for (let i = 0; i < n; i++) { const t = w + i * .55, q = p + (i - 1) * .45 * (p > 0 ? -1 : 1); a.burst({ type: 'bandpass', freq: 3300 + 900 * i + 700 * a.rng(), q: .4, dur: 6.5, attack: up, decay: 1.15, gain: .21 * k, pan: q, when: t, to: sheen }); }
+      a.burst({ kind: 'pink', type: 'bandpass', freq: 1700, q: .5, dur: 6, attack: up * 1.1, decay: 1.2, gain: .24 * k, pan: p, when: w + .3, to: dry });
+      for (let i = 0; i < 26; i++) { const u = a.rng() + a.rng(); a.burst({ type: 'bandpass', freq: 5200 + 3200 * a.rng(), q: 1.6, dur: .1, attack: .008, decay: .016 + .02 * a.rng(), gain: .055 * k * a.rng(), pan: p + a.rng() * .9 - .45, when: w + .4 + u * (up + .9), to: sheen }); } }); // single leaves ticking against each other
+    const cane = (w, f, g, p) => { a.tone({ freq: f, glide: .95, dur: .22, gain: g, attack: .003, pan: p, to: rv, when: w }); a.burst({ type: 'bandpass', freq: f * 3.1, q: 2.2, dur: .05, attack: .002, decay: .012, gain: g * .7, pan: p, when: w }); };
+    a.every(14, 38, w => { const p = a.rng() * 1.6 - .8, f = 230 + a.rng() * 170; for (let i = 0, n = 1 + a.rng() * 2 | 0; i < n; i++) cane(w + i * (.2 + a.rng() * .4), f * (1 + a.rng() * .1), .016 + a.rng() * .012, p); }); // canes touching, deep in the grove
+    // shishi-odoshi: water spills from the tipped tube, it swings back, and its heel knocks on the stone: "ko-n"
+    const garden = a.reverb({ dur: 1.9, tone: .55, wet: .42 });
+    a.every(26, 58, w => { const p = .32, s = .94 + .12 * a.rng(); for (let i = 0; i < 9; i++) a.tone({ freq: 620 + 620 * a.rng(), glide: 1.5 + .4 * a.rng(), dur: .07, gain: .026, attack: .004, pan: p, when: w + i * .06 + .04 * a.rng(), to: garden }); a.burst({ type: 'bandpass', freq: 1500, q: .7, dur: .9, attack: .07, decay: .16, gain: .09, pan: p, when: w });
+      const t = w + 1.15; for (const [f, g, d] of [[392, .28, .30], [805, .11, .16], [1290, .066, .09], [2210, .034, .05]]) for (const to of [a.out, garden]) a.tone({ freq: f * s, glide: .985, dur: d, gain: g * (to === garden ? .8 : .62), attack: .002, pan: p, when: t, to }); a.burst({ type: 'bandpass', freq: 1650 * s, q: 1.1, dur: .05, attack: .001, decay: .007, gain: .20, pan: p, when: t }); cane(t + .19, 392 * s, .022, p); });
     a.every(24, 60, w => { const p = a.rng() * 1.4 - .7, g = .011, f = 1750 + a.rng() * 120; a.tone({ freq: f, glide: 1.012, dur: 1.15, gain: g, attack: .45, pan: p, to: rv, when: w }); [[1.22, 1.55, .13, 1.25], [1.38, 1.18, .12, 1.6], [1.55, 1.95, .2, .62]].forEach(([d, k, l, gl]) => a.tone({ freq: f * k, glide: gl, dur: l, gain: g * 1.15, attack: .02, pan: p, to: rv, when: w + d })); }); // bush warbler
-    return { level(v) { leaf.set(.050 + .014 * v, 2); air.set(.44 - .09 * v, 2); }, rare() { for (let i = 0; i < 7; i++) a.burst({ type: 'highpass', freq: 5200, q: .4, dur: .05, attack: .012, decay: .02, gain: .004, pan: .6 - i * .2, when: a.ctx.currentTime + 2 + i * .7 }); } };
+    return { level(v) { lv = v; leaf.set(.145 - .03 * v, 2); leaf2.set(.32 - .06 * v, 2); air.set(.08 - .03 * v, 2); }, rare() { for (let i = 0; i < 7; i++) a.burst({ type: 'highpass', freq: 5200, q: .4, dur: .05, attack: .012, decay: .02, gain: .004, pan: .6 - i * .2, when: a.ctx.currentTime + 2 + i * .7 }); } };
   },
   rares: [{ kind: 'butterfly', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {

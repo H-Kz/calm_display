@@ -20,6 +20,7 @@ const raypos = t => { const a = t * .062 + 3.6; return [5.8 * Math.sin(a), 1.35 
 export default {
   id: 'aquarium', name: '水族館', kind: '3d', why: '魚の群れの奥行き、水面から差す光の筋、揺れる光の網は、立体と光の計算で作るほうが絵を動かすより本物らしく見えるため。',
   wrap: 3600, // seconds until its time restarts; the engine dissolves over it
+  touch: true,
   slider: { name: '魚の量と光', icon: 'fish', def: .5 },
   assets: ['aquarium/top.webp', 'aquarium/amb.webp', 'aquarium/mask.webp', 'aquarium/dist.webp'],
   credits: [{ what: '岩の3Dモデル Boulder 01', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/boulder_01' }, { what: '岩の3Dモデル Coast Rocks 05', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/coast_rocks_05' }, { what: '岩の3Dモデル Namaqualand Boulder 02', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/namaqualand_boulder_02' }, { what: '岩の3Dモデル Namaqualand Boulder 04', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/namaqualand_boulder_04' }, { what: '砂地 Coral Ground 02', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/coral_ground_02' }],
@@ -42,6 +43,7 @@ export default {
     const steps = (dt, lv) => { for (const s of schools) s.step(dt, s.n0 + (s.n - s.n0) * lv); };
     for (let i = 0; i < 240; i++) { steps(.05, .5); if (i % 12 === 11) await env.breathe(); } // schools are already formed when the scene appears
     return {
+      touch(p) { if (p.phase === 'up') return 0; for (const s of schools) { s.fear = p.phase === 'down' ? 1 : Math.max(s.fear, .55); s.fx = (p.x - .5) * 16 / 9; s.fy = p.y - .5; } return p.phase === 'down' ? 1 : 0; },
       update(f) {
         env.signal.throwIfAborted(); const t = f.t, k = f.reduced ? .5 : 1, tt = (t % 3600) * k; U.uT.value = tt; U.uLight.value = .74 + .52 * f.level;
         U.uC.value.set(wr(tt * .0121), wr(tt * .0083), wr(-tt * .0107), wr(tt * .0131)); if (f.dt > 0 || first) { first = false; steps(f.dt * k, f.level); for (const s of schools) for (const a of s.at) a.needsUpdate = true; }
@@ -61,6 +63,7 @@ export default {
     a.every(3.5, 11, when => { const t = when ?? a.ctx.currentTime, n = 3 + a.rng() * 7 | 0, p = a.rng() * 1.6 - .8; let u = 0; for (let i = 0; i < n; i++) { a.tone({ freq: 230 + 330 * a.rng(), glide: 1.7 + .5 * a.rng(), dur: .07 + .08 * a.rng(), gain: .014 + .014 * a.rng(), attack: .008, pan: p, when: t + u, to: hall }); u += .05 + .14 * a.rng(); } });
     return {
       level(v) { bed.set(.17 + .08 * v); mid.set(.035 + .02 * v); flow.set(.022 + .03 * v); },
+      touch(p) { const t = a.ctx.currentTime, q = p.x * 1.2 - .6; a.burst({ kind: 'brown', type: 'lowpass', freq: 240, q: .7, dur: .9, attack: .02, decay: .16, gain: .22, pan: q, when: t }); for (let i = 0; i < 6; i++) a.tone({ freq: 260 + 300 * a.rng(), glide: 1.8, dur: .09, gain: .018, attack: .008, pan: q, when: t + .08 + i * .06 + .05 * a.rng(), to: hall }); },
       rare() { const t = a.ctx.currentTime; for (let i = 0; i < 3; i++) a.burst({ kind: 'brown', type: 'lowpass', freq: 260, q: .6, dur: 2.2, attack: .9, decay: .6, gain: .16, pan: -.5 + .5 * i, when: t + .8 + i * 3.06 }); for (let i = 0; i < 12; i++) a.tone({ freq: 190 + 210 * a.rng(), glide: 2, dur: .1, gain: .02, attack: .01, pan: 0, when: t + 4.4 + i * .11 + .06 * a.rng(), to: hall }); },
     };
   },

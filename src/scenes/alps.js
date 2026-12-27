@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { tileNoise, SKY_GLSL } from './shared/terrain.js';
 import { trackZ, trackTable, TRACK_Y, ground } from './alps/track.js';
+import { LEN, GAP, CARS, carGeometry, trainMat } from './alps/train.js';
 
 const HZ = .45, TW = 1.1, CAM = 34, TH = TW * .5625;
 const LIGHT = /* glsl */`
@@ -30,36 +31,6 @@ void main(){ vec3 mk=texture(tMask,vUv).rgb; float cov=mk.g; vec2 r0=vec2((vUv.x
   vec2 tq=vec2(vUv.x,(vUv.y-.26)/.17); if(tq.y>0.&&tq.y<1.){ vec4 t=texture(tTrain,tq); float v=t.a*(1.-smoothstep(.1,.9,mk.b)); c=mix(c,t.rgb/max(t.a,1e-3),v); }
   fragColor=vec4(c,1.); }`;
 
-// ---- red train: lofted bodies, all detail drawn in the shader ----
-const LEN = 17.4, GAP = 18.3, CARS = 5;
-function carGeometry(nose) { // x along the car, y up, z across; nose: +1 / -1 / 0 = driving end
-  const prof = [[1.18, .92], [1.33, 1.1], [1.36, 1.6], [1.36, 2.2], [1.33, 2.75], [1.22, 3.2], [.98, 3.52], [.6, 3.7], [0, 3.76]], ring = [...prof, ...prof.slice(0, -1).reverse().map(([z, y]) => [-z, y])];
-  const xs = []; for (let i = 0; i <= 14; i++) xs.push(-LEN / 2 + LEN * i / 14); const P = [], I = [], n = ring.length, hl = LEN / 2;
-  if (nose) for (const e of [.35, .8, 1.4, 2.1]) xs.push(nose * (hl - e)); xs.sort((a, b) => a - b);
-  for (const x of xs) for (const [z, y] of ring) { let X = x, Z = z, Y = y; const d = nose ? hl - x * nose : 9; if (d < 2.2) { const k = 1 - d / 2.2; Z *= 1 - .16 * k * k; Y = y > 2 ? y - .42 * k * k * (y - 2) / 1.76 : y; X -= nose * k * Math.max(0, y - 1.7) * .62; } P.push(X, Y, Z); }
-  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j; I.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-  const parts = [g]; for (const e of [0, xs.length - 1]) { const c = new THREE.BufferGeometry(), q = [], ix = []; for (let j = 0; j < n; j++) q.push(...P.slice((e * n + j) * 3, (e * n + j) * 3 + 3)); const m = q.length / 3; q.push(q[0], 2, 0); for (let j = 0; j < n - 1; j++) ix.push(j, j + 1, m); ix.push(n - 1, 0, m); c.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); c.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: m + 1 }, () => [e ? 1 : -1, .25, 0]).flat(), 3)); c.setIndex(ix); parts.push(c); }
-  const box = (w, h, d, x, y, z) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); b.deleteAttribute('uv'); parts.push(b); };
-  box(LEN - 7.5, .5, 2.1, 0, .72, 0); for (const s of [-1, 1]) { box(2.5, .42, 2.2, s * 5.9, .52, 0); for (const q of [-.85, .85]) box(.72, .72, 2.0, s * 5.9 + q, .36, 0); } box(GAP - LEN + .3, 2.3, 2.0, LEN / 2 + .3, 2.1, 0); box(2.6, .26, 1.5, 2.6, 3.86, 0); box(1.9, .22, 1.4, -4.2, 3.84, 0);
-  if (nose) { for (const [a, b, w] of [[-.7, .55, .1], [.55, -.35, .1]]) { const c = new THREE.BoxGeometry(1.5, .06, .06); c.rotateZ(a > b ? -.62 : .62); c.translate(-nose * 4 + (a + b) / 2, 4.25, 0); c.deleteAttribute('uv'); parts.push(c); } box(.12, .06, 1.7, -nose * 4 - .55, 4.72, 0); }
-  let nv = 0, ni = 0; parts.forEach(p => { nv += p.attributes.position.count; ni += p.index.count; }); const A = new Float32Array(nv * 3), N = new Float32Array(nv * 3), X = new Uint16Array(ni); let v = 0, k = 0; parts.forEach(p => { A.set(p.attributes.position.array, v * 3); N.set(p.attributes.normal.array, v * 3); for (const i of p.index.array) X[k++] = i + v; v += p.attributes.position.count; p.dispose(); });
-  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(A, 3)); o.setAttribute('normal', new THREE.BufferAttribute(N, 3)); o.setIndex(new THREE.BufferAttribute(X, 1)); return o;
-}
-const trainMat = env => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uL: { value: .5 }, tN: { value: null }, uNose: { value: 0 } },
-  vertexShader: `precision highp float; in vec3 position,normal; uniform mat4 modelMatrix; out vec3 vL,vN,vW,vM; void main(){ vL=position; vM=normal; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; float z=w.z; vec2 u=vec2(.5+w.x/(z*${TW}), ${HZ}+(w.y-${CAM}.)/(z*${TH})); gl_Position=vec4((u.x*2.-1.)*z,((u.y-.26)/.17*2.-1.)*z,(z-160.)/120.*z-z*.5,z); }`,
-  fragmentShader: `precision highp float; precision highp int; precision highp sampler2D; in vec3 vL,vN,vW,vM; out vec4 fragColor; ${env.glsl} ${LIGHT} uniform float uNose;
-  void main(){ vec3 V=normalize(vec3(0,${CAM}.,0)-vW), n=normalize(vN); if(dot(n,V)<0.) n=-n; vec3 m=normalize(vM); vec3 L=normalize(vec3(-.80,.52,-.36)); vec3 fw=fwidth(vL)+1e-3; float ax=fw.x*.8,ay=fw.y*.8;
-    vec3 a=vec3(.37,.016,.018); float side=step(abs(m.x),.6)*step(1.15,abs(vL.z)); float gl=0.; bool under=vL.y<.915;
-    #define B(v,lo,hi,e) (smoothstep(lo-e,lo+e,v)*smoothstep(hi+e,hi-e,v))
-    a=mix(a,vec3(.60,.58,.54),B(vL.y,1.36,1.46,ay)*side); a=mix(a,vec3(.075,.072,.075),smoothstep(3.02-ay,3.02+ay,vL.y)); a=mix(a,vec3(.11,.105,.10),smoothstep(1.02+ay,1.02-ay,vL.y));
-    float d=uNose!=0.?${(LEN / 2).toFixed(2)}-vL.x*uNose:9.; float inr=smoothstep(7.95,7.75,abs(vL.x))*step(2.6,d); float w=abs(fract((vL.x+.9)/1.86)-.5)*1.86; float win=B(vL.y,1.88,2.72,ay)*smoothstep(.80+ax,.80-ax,w)*side*inr; float door=side*B(abs(abs(vL.x)-7.1),-.1,.62,ax)*step(2.9,d); win=mix(win,B(vL.y,1.7,2.72,ay)*smoothstep(.42+ax,.42-ax,abs(abs(vL.x)-7.1)),door); a=mix(a,a*.80,door*B(vL.y,1.05,2.95,ay)*.8);
-    a=mix(a,vec3(.05,.012,.014),B(vL.y,1.76,2.84,ay)*side*inr*.55*(1.-door)); if(d<2.4){ win=max(win*step(1.9,d),B(vL.y,1.92,2.98,ay)*smoothstep(1.55,1.35,d)*step(vL.y,3.05)); a=mix(a,vec3(.60,.58,.54),B(vL.y,1.36,1.46,ay)); vec2 h=vec2(abs(vL.z)-.85,vL.y-1.42); gl+=smoothstep(.17,.11,length(h))*step(d,1.2)*1.6; }
-    if(under){ a=vec3(.045,.042,.040); win=0.; }
-    float s=cloudSh(vW.xz); float nl=max(dot(n,L),0.); if(under) nl*=.35; float up=.5+.5*n.y; vec3 amb=mix(vec3(.20,.21,.17),vec3(.42,.50,.64),up)*(under?.45:1.)*skyC(); vec3 sun=vec3(2.7,2.43,2.0)*sunC()*s; vec3 c=a*(amb+sun*nl); vec3 H=normalize(V+L); c+=sun*.05*pow(max(dot(n,H),0.),60.)*(1.-win);
-    vec3 R=reflect(-V,n); vec3 env=mix(vec3(.10,.13,.07),mix(vec3(.55,.62,.72),vec3(.24,.36,.62),sat(R.y*1.5)),smoothstep(-.12,.10,R.y+.10*(vnoise(vec2(vW.x*.23,2.))-.5)))*skyC(); float F=fresnel(max(dot(n,V),0.),.06); c+=env*F*.5*(under?0.:1.); vec3 g=vec3(.020,.022,.024)+env*(.18+F)+vec3(.28,.19,.10)*.30*step(.35,hash11(floor((vL.x+.9)/1.86)+uNose*7.)); c=mix(c,g,win); c+=gl*vec3(1.,.93,.78);
-    float t=length(vW-vec3(0,${CAM}.,0)); c=mix(c,vec3(.44,.50,.58),1.-exp(-t/9000.)); fragColor=vec4(c,1.); }` });
-
 // time table: pass to the right, pause out of view, pass to the left, pause. The line is never empty for more than about 45 s.
 const PASS = 46, WAIT = 26, CYCLE = 2 * (PASS + WAIT);
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
@@ -74,10 +45,10 @@ export default {
   async create(env) {
     const px = (n, srgb, o) => env.texture(`alps/${n}.webp`, { srgb, repeat: false, mips: false, ...o }), v = value => ({ value });
     const [sk, su, di, ma, ms, mu, mg, cl, cow, noise] = await Promise.all([px('sky_lit', true), px('sun_lit', true), px('dist', false), px('mask', false), px('mirror_sky', true, { mips: true }), px('mirror_sun', true, { mips: true }), px('mirror_g', false), px('clouds', true), px('cow', true, { mips: true, sprite: true }), tileNoise(env)]);
-    let rt = null; const makeRT = tier => { const h = tier === 'low' ? 720 : tier === 'medium' ? 900 : 1080; return env.target(h / 9 * 16, Math.round(h * .17), { samples: 4, depth: true }); }; rt = makeRT(env.tier);
+    let rt = null; const makeRT = tier => { const h = tier === 'low' ? 720 : tier === 'medium' ? 900 : 1080; const k = tier === 'low' ? 1 : 2; return env.target(h / 9 * 16 * k, Math.round(h * .17) * k, { samples: 4, depth: true }); }; rt = makeRT(env.tier);
     const uT = v(0), uL = v(.5), q = env.quad(COMP, { tSkyL: v(sk), tSunL: v(su), tDist: v(di), tMask: v(ma), tMS: v(ms), tMU: v(mu), tMG: v(mg), tSky: v(cl), tN: v(noise), tTrain: v(rt.texture), uT, uL, uSkyR: v(new THREE.Vector4(HZ, 1, .08, 1 / 300)), uSkyK: v(new THREE.Vector4(1.2, 1.2, 1.2, .03)) });
     const X = trackTable(), xAt = s => { s = Math.max(0, Math.min(X.length - 1.01, s)); const i = Math.floor(s); return X[i] + (X[i + 1] - X[i]) * (s - i); };
-    const scene = env.track(new THREE.Scene()), cam = new THREE.Camera(), cars = []; for (let i = 0; i < CARS; i++) { const nose = i === 0 ? 1 : i === CARS - 1 ? -1 : 0, m = trainMat(env); m.uniforms.uT = uT; m.uniforms.uL = uL; m.uniforms.tN = v(noise); m.uniforms.uNose = v(nose); const M = new THREE.Mesh(carGeometry(nose), m); M.frustumCulled = false; scene.add(M); cars.push(M); }
+    const scene = env.track(new THREE.Scene()), cam = new THREE.Camera(), cars = []; for (let i = 0; i < CARS; i++) { const nose = i === 0 ? 1 : i === CARS - 1 ? -1 : 0, m = trainMat(env, LIGHT, { HZ, TW, CAM, TH }); m.uniforms.uId.value = i; m.uniforms.uT = uT; m.uniforms.uL = uL; m.uniforms.tN = v(noise); m.uniforms.uNose = v(nose); const M = new THREE.Mesh(carGeometry(nose, i === CARS - 1), m); M.frustumCulled = false; scene.add(M); cars.push(M); }
     const cows = [], r = env.rng('cows'); for (let i = 0; i < 7; i++) cows.push({ s: env.sprite(cow, { h: .06, anchor: [.417, .1667], frames: [8, 2] }), x: -7 + i * 3.7 + r() * 2.2, z: 121 - (i * 7.3 % 12) - r() * 2, k: r() > .45 ? 0 : 1, f: r(), v: .94 + .12 * r(), g: .92 + .14 * r() }); cows.sort((a, b) => b.z - a.z);
     let busy = false;
     return {

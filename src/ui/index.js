@@ -9,6 +9,7 @@ import { createOpening } from './opening.js';
 const IDLE = 5000;  // ms without input before the UI leaves
 const INTRO = 1500; // ms from the end of the opening until the dock shows itself once
 const WARM = 3000;  // ms the first scene runs behind the opening before it rests
+const EDGE = .84;   // on scenes that react to touch, the dock is called from below this height
 const GUARD = 500;  // ms after a reveal in which the dock ignores touches (second half of a double tap)
 
 const button = cls => {
@@ -134,7 +135,8 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
   group.append(muteBtn, clockBtn, fullBtn);
   controls.append(level.el, bright.el, group);
   dock.append(controls, strip.el);
-  root.append(clock, dock);
+  const grab = document.createElement('div'); grab.className = 'cm-grab'; // shows where the dock waits, after a touch that went to the picture
+  root.append(clock, dock, grab);
   applyMute(true); paintClock(); paintFull(full.active());
 
   // visibility
@@ -145,7 +147,7 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
   const show = () => {
     clearTimeout(intro);
     if (!visible) {
-      visible = true;
+      visible = true; root.classList.remove('cm-hint');
       root.classList.add('cm-visible', 'cm-guard');
       html.classList.remove('cm-idle');
       strip.centre();
@@ -167,6 +169,9 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
   const unlock = () => { if (!engine.audio?.unlocked) engine.audio?.unlock?.(); };
   const on = (type, fn, opt) => addEventListener(type, fn, { capture: true, passive: true, ...opt });
 
+  let playing = null, grabT = 0;
+  const play = (e, phase) => { try { return engine.touch?.(e.clientX, e.clientY, phase); } catch (x) { console.warn('touch', x); } };
+  const hint = () => { root.classList.add('cm-hint'); clearTimeout(grabT); grabT = setTimeout(() => root.classList.remove('cm-hint'), 2600); };
   let blocked = false, away = false; // away: the press began on the picture while the dock was up, so a tap puts the dock away
   // blocked: the press began before the dock was ready, so its click must not reach a control
   on('pointerdown', e => {
@@ -174,18 +179,21 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
     away = !blocked && !dock.contains(e.target);
     if (e.pointerType === 'mouse') mouseDown = true;
     if (opening) return;
+    if (playing != null && playing !== e.pointerId) return; // a second finger while one plays
+    if (!visible && engine.touchable && e.clientY < innerHeight * EDGE) { playing = e.pointerId; play(e, 'down'); hint(); if (full.active()) full.retry(); return; }
     const a = document.activeElement;
     if (a && a !== document.body && !a.contains(e.target)) a.blur();
     show();
     if (full.active()) full.retry();
   });
-  on('pointerup', e => { if (e.pointerType === 'mouse') mouseDown = false; unlock(); rest(); });
+  const endPlay = e => { if (playing === e.pointerId) { play(e, 'up'); playing = null; } };
+  on('pointerup', e => { endPlay(e); if (e.pointerType === 'mouse') mouseDown = false; unlock(); rest(); });
   on('click', e => { if (blocked && e.detail && dock.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } else if (away && e.detail && !dock.contains(e.target)) hide(); away = false; }, { passive: false });
-  on('pointercancel', e => { if (e.pointerType === 'mouse') mouseDown = false; rest(); });
-  on('blur', e => { if (e.target === window) { mouseDown = false; fingers = 0; } });
+  on('pointercancel', e => { endPlay(e); if (e.pointerType === 'mouse') mouseDown = false; rest(); });
+  on('blur', e => { if (e.target === window) { mouseDown = false; fingers = 0; playing = null; } });
   // Finger count comes from touch events: pointer events stop (pointercancel) once native scrolling takes over.
   for (const t of ['touchstart', 'touchend', 'touchcancel']) on(t, e => { fingers = e.touches.length; rest(); });
-  on('pointermove', e => { if (visible && (e.movementX || e.movementY)) rest(); });
+  on('pointermove', e => { if (playing === e.pointerId) { play(e, 'move'); hint(); return; } if (visible && (e.movementX || e.movementY)) rest(); });
   on('wheel', () => { if (visible) rest(); });
   strip.el.addEventListener('scroll', rest, { passive: true });
 

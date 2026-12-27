@@ -48,6 +48,7 @@ export class Tracers { // 170 foam flecks and 5 leaves
 }
 export class Spring { // each upward push of water sends out one ring: [x, z, age, height]
   constructor(c, v, r, out) { Object.assign(this, { c, v, r, out, wait: .3, i: 0, h: out.map(() => 0) }); for (let i = 0; i < 90; i++) this.step(.05, 1, .5); }
-  step(dt, S, level) { const { out, r, h } = this; out.forEach((g, i) => { if (h[i] <= 0) return; g.z += dt; g.x += this.v[0] * S * dt; g.y += this.v[1] * S * dt; g.w = h[i] * Math.min(1, g.z * 5) * Math.exp(-g.z * .75); if (g.z > 5) { h[i] = 0; g.w = 0; } });
-    this.wait -= dt; if (this.wait > 0) return; const a = r() * 6.283, q = .10 * Math.sqrt(r()); this.wait = (.45 + 1.25 * r()) / (.75 + .5 * level); const g = out[this.i]; h[this.i] = .25 + .42 * r() * r(); g.set(this.c[0] + Math.cos(a) * q, this.c[1] + Math.sin(a) * q, 0, 0); this.i = (this.i + 1) % out.length; }
+  step(dt, S, level) { const { out, r, h } = this; out.forEach((g, i) => { if (h[i] <= 0) return; g.z += dt; const w = this.at?.[i] || this.v; g.x += w[0] * S * dt; g.y += w[1] * S * dt; g.w = h[i] * Math.min(1, g.z * 5) * Math.exp(-g.z * .75); if (g.z > 5) { h[i] = 0; g.w = 0; } });
+    this.wait -= dt; if (this.wait > 0) return; const a = r() * 6.283, q = .10 * Math.sqrt(r()); this.wait = (.45 + 1.25 * r()) / (.75 + .5 * level); const g = out[this.i]; h[this.i] = .25 + .42 * r() * r(); g.set(this.c[0] + Math.cos(a) * q, this.c[1] + Math.sin(a) * q, 0, 0); this.i = (this.i + 1) % out.length; if (this.at) this.at[this.i] = null; }
+  drop(x, z, v, k = 1) { const j = this.i, g = this.out[j]; this.h[j] = 2.4 * k; (this.at ??= [])[j] = v; g.set(x, z, 0, 0); this.i = (j + 1) % this.out.length; this.wait = Math.max(this.wait, .5); } // a fingertip: one clear ring that drifts with the water there
 }
