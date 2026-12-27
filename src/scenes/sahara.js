@@ -14,23 +14,25 @@ const LAND = /* glsl */`
 uniform sampler2D tBase,tMask; uniform float uT,uLevel;
 void main(){ float al=texture(tMask,vec2(vUv.x,.5+vUv.y*.5)).r; al=smoothstep(.1,.95,al); if(al<=0.){ fragColor=vec4(0); return; }
   float ld=texture(tMask,vec2(vUv.x,vUv.y*.5)).r*10.; float dist=4.*exp2(ld); vec3 b=pow(texture(tBase,vUv).rgb,vec3(2.2))*.5;
-  float l=luma(b), lit=smoothstep(.028,.12,l); vec3 c=mix(b*vec3(.66,.92,1.70)*.60,mix(vec3(l),b,.80)*vec3(.93,.985,1.17)*.80,lit);
+  float l=luma(b), lit=smoothstep(.028,.12,l); vec3 c=mix(l*vec3(.62,.94,1.66)*.92,l*mix(vec3(.98,1.,1.02),vec3(1.20,1.0,.76),smoothstep(.06,.17,l))*mix(.68,1.20,smoothstep(.05,.21,l)),lit);
   c*=1.+.05*fbm(vec2(vUv.x*5.-uT*.012,vUv.y*9.),2);                       // thin high haze drifting over the moon
   vec3 air=vec3(.040,.043,.050); c=mix(c,air,1.-exp(-dist/mix(3400.,1500.,uLevel)));  // more wind, more dust in the air
   fragColor=vec4(c*al,al); }`;
 const SANDV = `precision highp float; in vec3 position; in vec3 aP; in vec3 aD; in vec4 aS; uniform mat4 uVP; uniform float uT,uLevel,uH; uniform vec3 uEye; out vec2 vP; out float vA;
 float h1(float n){ return fract(sin(n*127.1)*43758.5453); } float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); float a=i.x+i.y*57.; return mix(mix(h1(a),h1(a+1.),f.x),mix(h1(a+57.),h1(a+58.),f.x),f.y); }
 void main(){ bool crest=aD.x<-50.; float spd=mix(3.0,8.5,uLevel)*mix(.7,1.3,aS.y), life=crest?mix(.55,1.5,aS.z*aS.z):mix(1.2,2.4,aS.z); float x=uT/life+aS.x, a=fract(x), k=mod(floor(x),331.);
-  float gust=n2(vec2(aP.x*.035-uT*.32+3.,aP.y*.022+uT*.05)); gust=smoothstep(mix(.62,.18,uLevel),mix(.95,.72,uLevel),gust*.75+.25*n2(vec2(uT*.21,aP.y*.01)));
+  float gust=n2(vec2(aP.x*.035-uT*.32+3.,aP.y*.022+uT*.05)); gust=smoothstep(mix(.55,.12,uLevel),mix(.90,.55,uLevel),gust*.75+.25*n2(vec2(uT*.21,aP.y*.01)));
   float s=a*life; vec3 p=aP, v; float r1=h1(k+aS.w*91.), r2=h1(k*1.7+aS.w*37.);
   if(crest){ p+=vec3(s*spd,(r1-.5)*1.6*s+s*.6,.04+.50*r2*r2*sqrt(s)*(.5+.8*uLevel)-.55*s*s); v=vec3(spd,.6,.22*r2-1.1*s); }
   else { p+=aD/1.2*s*spd*.8+vec3(0.,0.,.05+.12*r2); v=aD/1.2*spd; }
   v=normalize(v); float d=length(p-uEye); vec4 c0=uVP*vec4(p,1.); float len=(crest?2.6:1.4)*mix(.5,1.6,r1)*(.5+.5*uLevel); vec4 c1=uVP*vec4(p-v*len,1.);
   if(c0.w<1.||c1.w<1.){ gl_Position=vec4(3.); return; } vec2 a0=c0.xy/c0.w,a1=c1.xy/c1.w; vec2 t=(a0-a1)*vec2(1.7778,1.); float L=length(t)+1e-5; t/=L; vec2 nn=vec2(-t.y,t.x);
   float w=max((crest?.035+.16*a*(.3+r2):.03)*3.3/d,1.1/uH); float fine=min(1.,((crest?.035+.16*a*(.3+r2):.03)*3.3/d)/(1.1/uH)); vec2 o=(a0+a1)*.5+(t*position.y*(L*.5+w)+nn*position.x*w)*vec2(.5625,1.);
-  vP=position.xy; vA=(crest?.19:.10)*gust*fine*smoothstep(0.,.10,a)*pow(1.-a,1.5)*mix(.55,1.1,uLevel)*smoothstep(5.,14.,d); gl_Position=vec4(o,0.,1.); }`;
-const SANDF = `precision highp float; in vec2 vP; in float vA; out vec4 o; void main(){ float a=vA*exp(-vP.x*vP.x*2.8)*pow(1.-vP.y*vP.y,1.6); o=vec4(vec3(.150,.118,.088)*1.5*a,a*.8); }`;
+  vP=position.xy; vA=(crest?.34:.16)*gust*fine*smoothstep(0.,.10,a)*pow(1.-a,1.5)*mix(.55,1.1,uLevel)*smoothstep(5.,14.,d); gl_Position=vec4(o,0.,1.); }`;
+const SANDF = `precision highp float; in vec2 vP; in float vA; out vec4 o; void main(){ float a=vA*exp(-vP.x*vP.x*2.8)*pow(1.-vP.y*vP.y,1.6); o=vec4(vec3(.205,.170,.130)*1.5*a,a*.8); }`;
 const CAM = { pos: [60, -80, 17.978], yaw: 1, pitch: 6.5, hfov: 62 };
+// drop the few sources on a small crest lying inside the big shadow: their sand seemed to come from nowhere
+function keepVisible(d, vp) { let n = 0; const v = new THREE.Vector3(); for (let i = 0; i < d.length; i += 6) { v.set(d[i], d[i + 1], d[i + 2]).applyMatrix4(vp); const x = v.x * .5 + .5, y = .5 - v.y * .5; if (x > .64 && x < .80 && y > .82 && y < .93 && d[i + 3] < -50) continue; d.copyWithin(n * 6, i, i + 6); n++; } return n; }
 export default {
   id: 'sahara', name: 'サハラの夜', kind: '3d', why: '砂丘は立体の起伏と月明かりの影で見え方が決まるため、3Dの地形として光を計算し、流れる砂も3D空間で動かす。',
   slider: { name: '風と砂', icon: 'wind', def: .5 },
@@ -44,7 +46,7 @@ export default {
     const stars = createStars(sb, { gain: 3.6, horizon: -.33, extinction: .5 }), s1 = new THREE.Scene(), s2 = new THREE.Scene(), id = new THREE.Camera(); s1.add(stars);
     const cam = new THREE.PerspectiveCamera(2 * Math.atan(Math.tan(CAM.hfov * Math.PI / 360) * 9 / 16) * 180 / Math.PI, 16 / 9, .5, 5000), ya = CAM.yaw * Math.PI / 180, pi = CAM.pitch * Math.PI / 180, eye = new THREE.Vector3(...CAM.pos);
     cam.up.set(0, 0, 1); cam.position.copy(eye); cam.lookAt(eye.x + Math.sin(ya) * Math.cos(pi), eye.y + Math.cos(ya) * Math.cos(pi), eye.z + Math.sin(pi)); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-    const vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), d = new Float32Array(sand), n = d.length / 6, r = env.rng('sand'), ib = new THREE.InstancedInterleavedBuffer(d, 6), g = new THREE.InstancedBufferGeometry();
+    const vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), d = new Float32Array(sand), n = keepVisible(d, vp), r = env.rng('sand'), ib = new THREE.InstancedInterleavedBuffer(d, 6), g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setAttribute('aP', new THREE.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('aD', new THREE.InterleavedBufferAttribute(ib, 3, 3)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map(() => r()), 4)); g.instanceCount = env.tier === 'low' ? n * .6 | 0 : n;
     const sm = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SANDV, fragmentShader: SANDF, side: THREE.DoubleSide, uniforms: { uVP: { value: vp }, uEye: { value: eye }, uT: { value: 0 }, uLevel: { value: .5 }, uH: { value: 1080 } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     const mesh = new THREE.Mesh(g, sm); mesh.frustumCulled = false; s2.add(mesh); let wt = 0;

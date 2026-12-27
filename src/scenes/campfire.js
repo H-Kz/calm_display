@@ -7,8 +7,9 @@ const COMP = /* glsl */`
 uniform sampler2D tBase,tShare,tAux,tS; uniform float uT,uLevel,uGlow; uniform vec4 uBox; uniform vec3 uI; uniform float uSmoke;
 const vec4 AUX=vec4(.3,.15,.4,.65); // rect of the ember/mask picture
 vec3 flame(vec2 q,float s,out float a){ a=0.; if(q.x<=0.||q.x>=1.||q.y<=0.||q.y>=1.) return vec3(0);
-  vec4 g=texture(tS,vec2((q.x+s)/3.,q.y)); float r=g.x, w=sat((g.w-.30)*2.4);
-  float body=smoothstep(.01,.22,r), core=smoothstep(.70,1.,r);           // thin skin outside, clear just above the wood
+  vec2 k=vec2((q.x+s)/3.,q.y), z=vec2(.0011,.0045)*smoothstep(.22,.62,q.y); vec4 g=texture(tS,k)*.36; if(z.x>0.) g+=.16*(texture(tS,k+vec2(z.x,0.))+texture(tS,k-vec2(z.x,0.))+texture(tS,k+vec2(0.,z.y))+texture(tS,k-vec2(0.,z.y))); else g/=.36;
+  float soft=smoothstep(.0,.10,q.x)*smoothstep(1.,.90,q.x)*smoothstep(.88,.70,q.y); g.x*=soft; float r=g.x, w=sat((g.w-.30)*2.4);
+  float body=smoothstep(.01,mix(.22,.42,smoothstep(.25,.7,q.y)),r), core=smoothstep(.70,1.,r);           // thin skin outside, clear just above the wood
   float K=mix(1150.,1900.,smoothstep(.0,.62,r+.16*(w-.5))); float e=body*mix(1.,.05,core)*(.08+2.5*pow(smoothstep(0.,.85,r),1.7))*mix(.22,1.25,w);
   a=body*(1.-core)*.6; return blackbody(K)*e+vec3(.03,.07,.30)*.035*core*body; }
 vec3 share(vec2 u){ vec2 v=vec2(u.x,clamp(u.y,.002,.998)/3.); return vec3(texture(tShare,v+vec2(0,2./3.)).r,texture(tShare,v+vec2(0,1./3.)).r,texture(tShare,v).r); }
@@ -42,14 +43,14 @@ void main(){ float per=mix(3.4,9.,aSeed.y), x=uT/per+aSeed.z*7., k=mod(floor(x),
   float w=mix(.0010,.0017,h(k+9.)); vec2 o=t*position.y*(L*.5+w)+n*position.x*w; vP=position.xy; float b=on*(1.-smoothstep(.45,1.,a))*smoothstep(0.,.04,a)*(.75+.25*sin(uT*19.+k)); vC=mix(vec3(1.,.20,.02),vec3(1.,.52,.16),1.-a)*b*3.2;
   gl_Position=vec4((p+o*vec2(.5625,1.))*2.-1.,0.,1.); if(on<.5) gl_Position=vec4(2.,2.,0.,1.); }`;
 const SPF = `precision highp float; in vec3 vC; in vec2 vP; out vec4 o; void main(){ o=vec4(vC*exp(-dot(vP,vP)*2.6),0.); }`;
-const H = 320 / 1080; // height of one cat frame on screen
+const H = 410 / 1080; // height of one cat frame on screen
 const BOX = [.255, .252, .49, .49 * 16 / 9], ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 // smooth 1D noise, -1..1
 const h1 = n => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); }, n1 = (x, s) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return (h1(i % 4096 + s) * (1 - u) + h1((i + 1) % 4096 + s) * u) * 2 - 1; };
 
 // cat: walks in, lies down and curls up, sleeps, gets up, walks out. Frames 0-11 = walk cycle, 12-19 = lying down.
 function catAt(t) {
-  const X = .435, v = .186, w = 1.62; // resting place, walking speed (screen widths/s), steps/s: matched so that the paws do not slide
+  const X = .435, v = .215, w = 1.62; // resting place, walking speed (screen widths/s), steps/s: matched so that the paws do not slide
   if (t < 3.6) return { x: X + (3.6 - t) * v, f: (t * w + .2) % 1 * 12, m: 'walk' };
   if (t < 4.9) return { x: X, f: 12 + 7 * ss(3.6, 4.9, t), m: 'lie' };
   if (t < 6.9) return { x: X, f: 19, m: 'sleep' };
@@ -62,14 +63,14 @@ const catSheet = sheet('campfire/cat.webp', 5, 4);
 export default {
   id: 'campfire', name: '焚き火', kind: '3d', why: '炎・光・影が互いに影響し合うので、3Dの光の計算と炎の流体シミュレーションで作ると本物に最も近づく。',
   slider: { name: '火の強さ', icon: 'flame', def: .6 },
-  assets: ['campfire/base.webp', 'campfire/share.webp', 'campfire/aux.webp', 'campfire/cat.webp'],
+  assets: ['campfire/base.webp', 'campfire/share.webp', 'campfire/masks.webp', 'campfire/cat.webp'],
   credits: [
     { what: '樹皮・木目・地面の写真素材 (pine_bark, rough_wood, burned_ground_01, forest_leaves_03)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/textures' },
     { what: '石・枝・シダ・若木の3Dスキャン (stone_01, rock_07, rock_09, namaqualand_boulder_03/05, moon_rock_01, bark_debris_01, dry_branches_medium_01, fern_02, fir_sapling)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/models' },
     { what: '薪・残り火・猫・炎', source: '自作 (3Dモデルの事前レンダリングと実時間の流体計算)', license: 'Original', url: '' }],
   post: { exposure: 1, bloom: .34, bloomThreshold: 1, vignette: .22, samples: 0 },
   async create(env) {
-    const [base, share, aux, cat] = await Promise.all([env.texture('campfire/base.webp', { srgb: false, repeat: false, mips: false }), env.texture('campfire/share.webp', { srgb: false, repeat: false, mips: false }), env.texture('campfire/aux.webp', { srgb: false, repeat: false, mips: false }), env.texture('campfire/cat.webp', { sprite: true, repeat: false })]);
+    const [base, share, aux, cat] = await Promise.all([env.texture('campfire/base.webp', { srgb: false, repeat: false, mips: false }), env.texture('campfire/share.webp', { srgb: false, repeat: false, mips: false }), env.texture('campfire/masks.webp', { srgb: false, repeat: false, mips: false }), env.texture('campfire/cat.webp', { sprite: true, repeat: false })]);
     const fire = createFire(env, env.tier === 'low' ? { vw: 360, vh: 120, sw: 900, sh: 300, iters: 10 } : {}); let acc = 0, steps = 0, time = 0, warm = true, F = { t: 0 };
     const q = env.quad(COMP, { tBase: { value: base }, tShare: { value: share }, tAux: { value: aux }, tS: { value: null }, uT: { value: 0 }, uLevel: { value: .6 }, uGlow: { value: 1 }, uSmoke: { value: 1 }, uI: { value: new THREE.Vector3(1, 1, 1) }, uBox: { value: new THREE.Vector4(...BOX) } }), U = q.uniforms;
     const r = env.rng('sparks'), N = 34, seed = new Float32Array(N * 4).map(() => r()), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = N;
@@ -84,13 +85,14 @@ export default {
         light = I; U.uI.value.set((.80 + .35 * l) * (1 + .10 * n1(t * .5, 5) + .06 * n1(t * 1.9, 7)), 2.05 * I * (1 + s), 2.05 * I * (1 - s)); U.uT.value = t % 3600; U.uLevel.value = l; U.uGlow.value = .75 + .55 * l; U.uSmoke.value = 1; sm.uniforms.uT.value = t % 3600; sm.uniforms.uLevel.value = l;
       },
       render(f, target) {
-        if (warm && f.t > 0) { warm = false; for (let i = 0; i < 90; i++) { time += 1 / 60; fire.step(time, f.level); } } // the fire is already burning when the scene appears
+        if (warm && f.t > 0) { warm = false; for (let i = 0; i < 200; i++) { time += 1 / 60; fire.step(time, f.level); } } // the fire is already burning when the scene appears
         for (; steps > 0; steps--) { time += 1 / 60; fire.step(time, f.level); }
         U.tS.value = fire.texture; q.render(target);
         const R = f.rare; if (R) {
-          const c = catAt(R.p * 10), a = Math.min(1, R.p * 10 / .5, (1 - R.p) * 10 / .9), i = Math.floor(c.f), w = c.f - i, nx = c.m === 'walk' ? (i + 1) % 12 : Math.min(19, i + 1), br = c.m === 'sleep' ? 1 + .012 * Math.sin((R.p * 10 - 4.9) * 2.4) : 1, y = .030, e = .55 + .45 * Math.min(1.5, light), dim = ss(.0, .16, c.x) * (1 - .5 * ss(.86, 1.05, c.x));
-          sh.set({ x: c.x, y: y + .036, h: -H * .42, alpha: .62 * a, frame: i }); sh.render(target);
-          for (const [sp, fr, al] of w > .02 ? [[A, i, 1], [B, nx, w]] : [[A, i, 1]]) { sp.set({ x: c.x, y, h: H * br, frame: fr, alpha: a * al, tint: [1.7 * e * dim, 1.6 * e * dim, 1.5 * e * dim], rim: [.20 * e * dim, .085 * e * dim, .026 * e * dim] }); sp.render(target); }
+          const c = catAt(R.p * 10), a = Math.min(1, R.p * 10 / .5, (1 - R.p) * 10 / .9), i = Math.floor(c.f), w = c.f - i, nx = c.m === 'walk' ? (i + 1) % 12 : Math.min(19, i + 1), br = c.m === 'sleep' ? 1 + .016 * Math.sin((R.p * 10 - 4.9) * 2.4) : 1, y = .012, e = .55 + .45 * Math.min(1.5, light), dim = ss(.0, .16, c.x) * (1 - .5 * ss(.86, 1.05, c.x));
+          sh.set({ x: c.x, y: y + .066, h: -H * .42, alpha: .62 * a, frame: i }); sh.render(target);
+          sh.set({ x: c.x, y: y - .010, h: H, alpha: .55 * a, frame: i }); sh.render(target); // dark contact line under the paws and belly
+          for (const [sp, fr, al] of w > .02 ? [[A, i, 1], [B, nx, w]] : [[A, i, 1]]) { sp.set({ x: c.x, y, h: H * br, frame: fr, alpha: a * al, tint: [1.20 * e * dim, 1.10 * e * dim, .96 * e * dim], rim: [.20 * e * dim, .085 * e * dim, .026 * e * dim] }); sp.render(target); }
         }
         env.renderer.setRenderTarget(target); env.renderer.render(scene, cam);
       } };
@@ -111,6 +113,6 @@ export default {
     fx.glow(.5 + .006 * m, .60, .62, [255, 110, 30], (.10 + .10 * n) * k); fx.glow(.5, .52 - .03 * l, .20 + .10 * l, [255, 160, 60], (.12 + .12 * n + .04 * m) * k); fx.glow(.5, .71, .16, [255, 70, 15], .16 + .10 * n1(t * .5, 5));
     for (let i = 0; i < 4 + 10 * l; i++) { const per = 3 + i % 5, x = t / per + i * .37, u = x % 1, s = h1(Math.floor(x) + i * 13); fx.glow(.44 + .12 * s + .03 * Math.sin(u * 9 + i), .62 - u * .55, .006, [255, 170, 80], (1 - u) * .8); }
     if (l < .55) fx.light([150, 140, 150], -(.55 - l) * 1.1); // a smaller fire leaves the clearing darker
-    catSheet.load(); if (f.rare) { const c = catAt(f.rare.p * 10), a = Math.min(1, f.rare.p * 20, (1 - f.rare.p) * 11); fx.sprite(g => catSheet.draw(g, c.f, .7), c.x, 1 - .030 - H / 2, H, a); }
+    catSheet.load(); if (f.rare) { const c = catAt(f.rare.p * 10), a = Math.min(1, f.rare.p * 20, (1 - f.rare.p) * 11); fx.sprite(g => catSheet.draw(g, c.f, .7), c.x, 1 - .012 - H / 2, H, a); }
   } },
 };

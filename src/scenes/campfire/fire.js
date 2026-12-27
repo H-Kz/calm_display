@@ -16,7 +16,7 @@ void main(){ float s=side(vUv).x; vec2 p=vec2(vUv.x*NS-s,vUv.y);
   v.y+=uDt*(6.8*g.y-.2*g.z);
   // keep the small curls alive
   vec2 e=uPx*1.5; float c=curl(vUv,s); vec2 n=vec2(abs(curl(vUv+vec2(e.x,0),s))-abs(curl(vUv-vec2(e.x,0),s)),abs(curl(vUv+vec2(0,e.y),s))-abs(curl(vUv-vec2(0,e.y),s)));
-  n/=length(n)+1e-3; v+=uDt*3.4*vec2(n.y,-n.x)*c;
+  n/=length(n)+1e-3; v+=uDt*2.6*(1.-.85*smoothstep(.25,.6,p.y))*vec2(n.y,-n.x)*c; // no combing of the tall flames
   // turbulence in the surrounding air, and a very light breeze
   vec3 w=vec3(p*vec2(4.5,3.2)-vec2(0,uT*.9),uT*.55+s*31.); float h=.02; vec2 k=vec2(snoise(w+vec3(0,h,0))-snoise(w-vec3(0,h,0)),-(snoise(w+vec3(h,0,0))-snoise(w-vec3(h,0,0))))/(2.*h);
   vec3 w2=vec3(p*vec2(13.,8.)-vec2(0,uT*2.6),uT*1.3+s*17.); k+=.55*vec2(snoise(w2+vec3(0,h,0))-snoise(w2-vec3(0,h,0)),-(snoise(w2+vec3(h,0,0))-snoise(w2-vec3(h,0,0))))/(2.*h);
@@ -41,10 +41,11 @@ void main(){ float s=side(vUv).x; vec2 v=texture(tV,vUv).xy; v=texture(tV,keep(v
 // MacCormack correction (keeps edges crisp), cooling, burning, and fresh fuel gas leaving the logs
 const REACT = COMMON + /* glsl */`uniform sampler2D tV,tQ,tA,tB; uniform float uDt,uT,uLevel; uniform vec2 uSx;
 void main(){ float s=side(vUv).x; vec2 p=vec2(vUv.x*NS-s,vUv.y); vec2 v=texture(tV,vUv).xy; v=texture(tV,keep(vUv-uDt*.5*v*vec2(1./NS,1.),s,uPx)).xy; vec2 q=keep(vUv-uDt*v*vec2(1./NS,1.),s,uSx);
-  vec4 a=texture(tA,vUv), o=texture(tQ,vUv), b=texture(tB,vUv); vec4 g=a+.5*(o-b);
+  vec4 a=texture(tA,vUv), o=texture(tQ,vUv), b=texture(tB,vUv); vec4 g=a+mix(.5,.0,smoothstep(.30,.60,p.y))*(o-b);
   vec2 c=floor(q/uSx-.5)*uSx+uSx*.5; vec4 k0=texture(tQ,c),k1=texture(tQ,keep(c+vec2(uSx.x,0),s,uSx)),k2=texture(tQ,keep(c+vec2(0,uSx.y),s,uSx)),k3=texture(tQ,keep(c+uSx,s,uSx));
   g=clamp(g,min(min(k0,k1),min(k2,k3)),max(max(k0,k1),max(k2,k3)));
-  float burn=mix(3.1,1.75,uLevel)*(1.+.10*s); g.x=max(0.,g.x-uDt*burn*(.75+.7*(1.-g.x)));
+  float burn=mix(3.1,1.75,uLevel)*(1.+.10*s); float tip=smoothstep(.45,.84,p.y), eat=vnoise(vec3(p.x*9.+s*5.,p.y*6.-uT*1.5,uT*.6+s*3.)); burn*=1.+tip*(.35+4.*eat*eat); // tall flames are eaten into loose tongues that burn out below the top edge
+  g.x=max(0.,g.x-uDt*burn*(.75+.7*(1.-g.x)));
   g.y=max(0.,g.y-uDt*(.35+2.6*g.y*g.y*(1.-step(.02,g.x)*.75)));
   g.z=max(0.,g.z*(1.-uDt*.35)+uDt*.9*smoothstep(.0,.08,g.x)*(1.-smoothstep(.08,.25,g.x)));
   // sources: uneven line of burning wood, wandering slowly
