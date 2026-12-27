@@ -1,7 +1,8 @@
-// Clear forest stream. A CC0 photograph of a real brook is the still world; its own texture is carried along a
-// hand-drawn flow map, and the pool gets true perspective ripples, refraction, caustics, Fresnel mirror, spring and rings.
+// Clear forest stream. A CC0 photograph of a real brook is the still world: rock and pebbles never move. Over it, water:
+// sheets that fall with true acceleration, and a pool whose ripples, foam and leaves ride a current solved offline (flow.mjs).
 import * as THREE from 'three';
-import { NOISE, FRAME, BUB_V, BUB_F, HEAD } from './stream/shaders.js';
+import { NOISE, FRAME, BUB_V, BUB_F, HEAD, FALL_V, FALL_F, TRC_V, TRC_F, DRP_V } from './stream/shaders.js';
+import { fallGeometry, STONES, FEET, current, Tracers, Spring } from './stream/water.js';
 import { paintBird } from './stream/bird.js';
 import { levelled, shimmer } from './shared/levels.js';
 
@@ -23,23 +24,30 @@ export default {
   id: 'stream', name: '清流と滝', kind: 'hybrid', why: '実在の渓流の写真素材(CC0)が最も本物らしいため、写真を土台に、水の流れ・波紋・屈折・光の網だけをWebGLで動かす。',
   wrap: 3600, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '水量', icon: 'water', def: .5 },
-  assets: ['stream/plate.webp', 'stream/flow.webp', 'stream/mask.webp', 'stream/lo.webp', 'stream/hi.webp'],
+  assets: ['stream/plate.webp', 'stream/flow.webp', 'stream/mask.webp', 'stream/falls.webp', 'stream/lo.webp', 'stream/hi.webp'],
   credits: [{ what: '渓流の360度写真 Monbachtal Riverbank (Andreas Mischok)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/monbachtal_riverbank' }],
   post: { exposure: 1.12, bloom: .22, bloomThreshold: 1, vignette: .2 },
   async create(env) {
     const { renderer } = env, g = { srgb: false, repeat: false }; const r = env.rng('stream');
-    const [plate, flow, mask, [n0, n1]] = await Promise.all([env.texture('stream/plate.webp', g), env.texture('stream/flow.webp', { ...g, mips: false }), env.texture('stream/mask.webp', { ...g, mips: false }), env.bake({ w: 1024, h: 1024, frag: NOISE, count: 2, repeat: true, mips: true, tiles: [6, 6] })]);
-    n0.anisotropy = n1.anisotropy = 8; const s = world(...SPR), d = world(...DIVE);
-    const U = { uT: { value: 0 }, uLevel: { value: .5 }, uP1: { value: new THREE.Vector4() }, uP2: { value: new THREE.Vector4() }, uSpr: { value: new THREE.Vector4(s[0], s[1], 0, 0) }, uDive: { value: new THREE.Vector4(d[0], d[1], 0, 0) }, uH: { value: 1080 }, tPlate: { value: plate }, tFlow: { value: flow }, tMask: { value: mask }, tN: { value: n0 }, tC: { value: n1 } };
+    const [plate, flow, fbmp, fallW, mask, [n0, n1]] = await Promise.all([env.texture('stream/plate.webp', g), env.texture('stream/flow.webp', { ...g, mips: false }), env.image('stream/flow.webp'), env.texture('stream/falls.webp', { ...g, mips: false }), env.texture('stream/mask.webp', { ...g, mips: false }), env.bake({ w: 1024, h: 1024, frag: NOISE, count: 2, repeat: true, mips: true, tiles: [6, 6] })]);
+    n0.anisotropy = n1.anisotropy = 4; const s = world(...SPR), d = world(...DIVE), cur = current(fbmp), sv = cur(s[0], s[1]), stones = STONES.map(([x, z, R, u, v]) => { const q = Math.hypot(u, v) || 1; return [new THREE.Vector4(x, z, R, 0), new THREE.Vector4(u / q, v / q, Math.min(.42, q * 1.7), 0)]; });
+    const U = { uT: { value: 0 }, uLevel: { value: .5 }, uP1: { value: new THREE.Vector4() }, uP2: { value: new THREE.Vector4() }, uSpr: { value: new THREE.Vector4(s[0], s[1], sv[0], sv[1]) }, uAdv: { value: new THREE.Vector4() }, uFt: { value: new THREE.Vector4() }, uStone: { value: stones.map(q => q[0]) }, uStoneV: { value: stones.map(q => q[1]) }, uRing: { value: Array.from({ length: 7 }, () => new THREE.Vector4()) }, tFallW: { value: fallW }, uDive: { value: new THREE.Vector4(d[0], d[1], 0, 0) }, uH: { value: 1080 }, tPlate: { value: plate }, tFlow: { value: flow }, tMask: { value: mask }, tN: { value: n0 }, tC: { value: n1 } };
     const frame = env.quad(FRAME, U), scene = new THREE.Scene(), cam = new THREE.Camera();
     const points = (n, vs, fs) => { const p = new Float32Array(n * 3), a = new Float32Array(n * 4).map(() => r()), G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(p, 3)); G.setAttribute('aR', new THREE.BufferAttribute(a, 4)); const m = new THREE.Points(G, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: 'precision highp float; out vec4 fragColor;\n' + fs, uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, name: 'points' })); m.frustumCulled = false; scene.add(m); return m; };
-    points(90, BUB_V, BUB_F); const spl = points(150, SPL_V, 'in float vA; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float a=(1.-r)*vA*.85; fragColor=vec4(vec3(.72,.74,.70)*a,a*.8); }');
+    const pre = 'precision highp float; precision highp sampler2D; out vec4 fragColor;\n';
+    const falls = new THREE.Mesh(fallGeometry(), new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FALL_V, fragmentShader: pre + env.glsl + FALL_F, uniforms: U, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, name: 'falls' })); falls.frustumCulled = false; falls.renderOrder = -2; scene.add(falls);
+    const tr = new Tracers(cur, env.rng('drift')), tg = new THREE.BufferGeometry(), ta = ['p', 'a'].map((k, i) => { const q = new THREE.BufferAttribute(tr[k], i ? 4 : 3); q.setUsage(THREE.DynamicDrawUsage); tg.setAttribute(i ? 'aP' : 'position', q); return q; });
+    const trc = new THREE.Points(tg, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: TRC_V, fragmentShader: pre + TRC_F, uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, name: 'tracers' })); trc.frustumCulled = false; trc.renderOrder = -1; scene.add(trc);
+    points(90, BUB_V, BUB_F); const drops = points(130, DRP_V, 'in float vA; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float a=(1.-r)*vA*.6; fragColor=vec4(vec3(.70,.74,.76)*a,a); }'); { const P = drops.geometry.attributes.position; for (let i = 0; i < 130; i++) { const q = FEET[i % FEET.length]; P.setXYZ(i, q[0] / 1920, 1 - q[1] / 1080, q[2] / 1920); } }
+    const spring = new Spring(s, sv, env.rng('spring'), U.uRing.value); const spl = points(150, SPL_V, 'in float vA; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float a=(1.-r)*vA*.85; fragColor=vec4(vec3(.72,.74,.70)*a,a*.8); }');
     const kf = env.sprite(env.paint(1024, 256, (c, w, h) => paintBird(c, w, h, env.rng('kf')), { sprite: true }), { frames: [4, 1], h: .082, tint: [.62, .56, .50], fog: [.2, .2, .15], fogAmt: .05, rim: [.45, .42, .3], rimDir: [.0, .012] });
-    const wr = x => x - Math.floor(x); let flowT = 0;
+    const wr = x => x - Math.floor(x); const adv = [0, 0, 0, 0]; let flowT = 0, turn = 0;
     return {
       update(f) {
-        env.signal.throwIfAborted(); const t = f.t, k = f.reduced ? .5 : 1; U.uT.value = (t % 3600) * k; U.uLevel.value = f.level; flowT += f.dt * k * (.8 + .5 * f.level);
-        U.uP1.value.set(wr(t * .0117), wr(-t * .021), wr(-t * .0153), wr(-t * .0113)); U.uP2.value.set(wr(t * .0021), wr(t * .0013), wr(flowT * .62), wr(flowT * 1.04));
+        env.signal.throwIfAborted(); const t = f.t, k = f.reduced ? .5 : 1; const T = (t % 3600) * k, dt = f.dt * k, n = Math.floor(t / 3600), S = .55 + .95 * f.level; if (n !== turn) { turn = n; flowT = 0; adv.fill(0); }
+        U.uT.value = T; U.uLevel.value = f.level; flowT += dt * (.8 + .5 * f.level); adv[0] += dt * S / 1.6; adv[1] += dt * S; adv[2] += dt * S / 2.4; adv[3] += dt * (.75 + .5 * f.level); U.uAdv.value.fromArray(adv);
+        U.uP1.value.set(T * .0062, -T * .0085, T * .0050, -T * .0092); U.uP2.value.set(T * .0021, T * .0013, flowT * .62, flowT * 1.04); U.uFt.value.set((T * 8) % 1024, (T * 18) % 1024, (T * 33) % 1024, T * .25);
+        tr.step(dt, S, f.level); for (const q of ta) q.needsUpdate = true; spring.step(dt, S, f.level);
         const R = f.rare; kf.set({ alpha: 0 }); spl.visible = !!R || t === 0; U.uDive.value.w = 0;
         if (R) { const b = bird(R.t, R.dur); kf.set(b); const a = R.t - THIT; if (a > 0) { U.uDive.value.z = a; U.uDive.value.w = Math.min(1, a * 12) * Math.min(1, (R.dur - R.t) * 1.2); } }
       },
@@ -56,7 +64,7 @@ export default {
     const hall = a.reverb({ dur: 2.2, tone: .5, wet: .5 });
     a.every(9, 26, when => { const t = when ?? a.ctx.currentTime, n = 3 + a.rng() * 4 | 0, b = 3000 + 1500 * a.rng(), p = a.rng() * 1.8 - .9; for (let i = 0; i < n; i++) a.tone({ freq: b * (1 + .16 * (a.rng() - .5)), glide: .8 + .35 * a.rng(), dur: .11 + .05 * a.rng(), gain: .006 + .004 * a.rng(), attack: .015, pan: p, when: t + i * (.16 + .05 * a.rng()), to: hall }); });
     return {
-      level(v) { f1.set(.07 + .16 * v); f2.set(.011 + .025 * v); low.set(.07 + .15 * v); brook.set(.115 + .04 * v); brook.rate(.85 + .3 * v); },
+      level(v) { f1.set(.07 + .16 * v); f2.set(.011 + .025 * v); low.set(.07 + .15 * v); brook.set(.115 + .04 * v); brook.rate(.75 + .5 * v); near.set(.035 + .055 * v); near.rate(1 + .7 * v); },
       rare() { const t = a.ctx.currentTime; for (const [d, n] of [[.5, 2], [T0 - .7, 1], [TUP + .5, 3]]) for (let i = 0; i < n; i++) a.tone({ freq: 6100, glide: .86, dur: .13, gain: .022, attack: .01, pan: .1, when: t + d + i * .21, to: hall }); a.burst({ type: 'bandpass', freq: 1300, q: .5, dur: .7, attack: .006, decay: .13, gain: .42, pan: .15, when: t + THIT }); a.tone({ freq: 300, glide: 2.1, dur: .14, gain: .08, attack: .01, pan: .15, when: t + THIT + .06 }); a.burst({ type: 'bandpass', freq: 1900, q: .5, dur: .5, attack: .02, decay: .1, gain: .2, pan: .15, when: t + TUP }); },
     };
   },
@@ -66,7 +74,7 @@ export default {
     // falls: soft streaks sliding down inside each fall
     ctx.save(); ctx.lineCap = 'round'; for (const [x0, x1, y0, y1, n, dx] of [[.473, .518, .285, .41, 26, .003], [.475, .52, .42, .475, 16, .002], [.594, .64, .345, .485, 28, .012], [.335, .35, .33, .45, 8, .002], [.33, .42, .47, .585, 34, .085]]) for (let i = 0; i < n; i++) { const r = Math.abs(Math.sin(i * 127.1 + x0 * 311)) , q = (t * (.55 + .4 * r) + r * 7.3) % 1, y = y0 + (y1 - y0) * q * q, x = x0 + (x1 - x0) * ((i * .618) % 1) * (dx > .05 ? .35 : 1) + dx * q; ctx.strokeStyle = `rgba(225,235,240,${.26 * k * Math.sin(Math.PI * q)})`; ctx.lineWidth = h * .0018 * (1 + r); ctx.beginPath(); ctx.moveTo(x * w, y * h); ctx.lineTo((x + dx * .12) * w, (y + (y1 - y0) * .16 * (.4 + q)) * h); ctx.stroke(); }
     const ring = (x, y, R, a) => { if (a <= 0) return; ctx.strokeStyle = `rgba(225,232,215,${a})`; ctx.lineWidth = h * .0018; ctx.beginPath(); ctx.ellipse(x * w, y * h, R * h, R * h * .34, 0, 0, 7); ctx.stroke(); };
-    for (let i = 0; i < 4; i++) { const q = (t * .22 + i / 4) % 1; ring(SPR[0], 1 - SPR[1], .012 + .10 * q, .30 * k * (1 - q) * Math.min(1, q * 6)); }
+    for (let i = 0; i < 4; i++) { const T = 4.1 + i * .83, n = Math.floor(t / T + i * .37), q = t / T + i * .37 - n, j = Math.abs(Math.sin(n * 78.2 + i * 37.7)); ring(SPR[0] + .010 * (j - .5) + .008 * q, 1 - SPR[1] + .006 * (((j * 7.3) % 1) - .5) + .004 * q, .010 + (.07 + .05 * j) * q, (.12 + .26 * j) * k * (1 - q) * (1 - q) * Math.min(1, q * 6)); } // uneven pushes, drifting with the current
     ctx.restore(); fx.mist(.50, .10, [215, 225, 220], .03 + .10 * f.level);
     if (f.rare) { const T = f.rare.t, b = bird(T, f.rare.dur); if (typeof document !== 'undefined' && !this.img) { this.img = document.createElement('canvas'); this.img.width = 1024; this.img.height = 256; let s = 7; paintBird(this.img.getContext('2d'), 1024, 256, () => (s = (s * 16807) % 2147483647) / 2147483647); }
       ctx.save(); const A = T - THIT; for (const d of [0, .35, .7]) { const q = A - d; if (q > 0) ring(DIVE[0], 1 - DIVE[1], .01 + .13 * q, .5 * Math.exp(-q * .9) * Math.min(1, (f.rare.dur - T))); }

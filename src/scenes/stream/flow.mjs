@@ -1,0 +1,34 @@
+// Offline: current of the pool. A 2D lattice-Boltzmann flow on the rectified ground plane, stones and logs as no-slip walls,
+// two inflows (foot of the falls, foot of the left cascade), outflow toward the viewer. -> assets/stream/flow.webp
+// r,g = velocity (signed square root, +-1 m/s), b = wave energy carried from the inflows, a unused.
+import sharp from 'sharp'; import { pools, rocks } from './areas.mjs';
+const W = 1920, H = 1080, F = 1.25, VH = .66, HC = 1.25; export const G = { nx: 256, nz: 160, x0: -7.2, z0: 1.9, d: .06 };
+const { nx, nz, x0, z0, d } = G, N = nx * nz, pg = (p, c) => `<polygon points="${p.map(q => q.join()).join(' ')}" fill="${c}"/>`;
+const m = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#000"/>${pools.map(p => pg(p, '#fff')).join('')}${rocks.map(p => pg(p, '#000')).join('')}</svg>`)).removeAlpha().raw().toBuffer();
+const px = (i, k) => { const x = x0 + (i + .5) * d, z = z0 + (k + .5) * d; return [(.5 + x * F / z * H / W) * W, (1 - (VH - F * HC / z)) * H]; }; // screen point of a cell
+const wall = new Uint8Array(N), src = new Uint8Array(N), inP = (x, y, a) => x > a[0] && x < a[2] && y > a[1] && y < a[3];
+for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const [X, Y] = px(i, k), sx = Math.max(3, Math.min(W - 4, Math.round(X))), sy = Math.max(3, Math.min(H - 4, Math.round(Y))), c = k * nx + i; wall[c] = m[(sy * W + sx) * 3] < 128 || i < 2 || i > nx - 3 || k > nz - 2 ? 1 : 0; if (X < -260 || X > W + 330) wall[c] = 1;
+  if (!wall[c]) src[c] = inP(X, Y, [1095, 510, 1235, 536]) ? 1 : inP(X, Y, [1035, 520, 1095, 545]) ? 3 : inP(X, Y, [745, 636, 880, 668]) ? 2 : inP(X, Y, [180, 735, 470, 765]) ? 4 : 0; }
+const IN = [null, [-.02, -.085], [.062, -.055], [.0, -.05], [.004, -.012]];
+const ex = [0, 1, 0, -1, 0, 1, -1, -1, 1], ez = [0, 0, 1, 0, -1, 1, 1, -1, -1], w = [4 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 36, 1 / 36, 1 / 36, 1 / 36], op = [0, 3, 4, 1, 2, 7, 8, 5, 6];
+let f = new Float64Array(N * 9), f2 = new Float64Array(N * 9); for (let c = 0; c < N; c++) for (let q = 0; q < 9; q++) f[c * 9 + q] = w[q];
+const eq = (q, r, u, v) => { const e = ex[q] * u + ez[q] * v; return w[q] * r * (1 + 3 * e + 4.5 * e * e - 1.5 * (u * u + v * v)); };
+const om = 1 / (3 * .018 + .5), U = new Float64Array(N), V = new Float64Array(N); let na = 0, rmax = 0; const cnt = [0, 0, 0, 0, 0]; src.forEach(q => cnt[q]++); const STEPS = 14000;
+for (let s = 0; s < STEPS; s++) { const avg = s > STEPS * .6; if (avg) na++;
+  for (let c = 0; c < N; c++) { if (wall[c]) continue; let r = 0, u = 0, v = 0; const o = c * 9; for (let q = 0; q < 9; q++) { const g = f[o + q]; r += g; u += g * ex[q]; v += g * ez[q]; } u /= r; v /= r; const k = (c / nx) | 0;
+    if (src[c]) { const a = Math.min(1, s / 800), m = .35 * a, S = IN[src[c]]; u += (S[0] - u) * m; v += (S[1] - v) * m; r += [0, .55 / cnt[1], .33 / cnt[2],   .07 / cnt[3], .07 / cnt[4]][src[c]] * a; for (let q = 0; q < 9; q++) f[o + q] = eq(q, r, u, v); if (r > rmax) rmax = r; } else if (k === 0) { r = 1; for (let q = 0; q < 9; q++) f[o + q] = eq(q, r, u, Math.min(0, v)); } else { const drag = .9993, L = Math.hypot(u, v), lim = L > .16 ? .16 / L : 1; u *= drag * lim; v *= drag * lim; for (let q = 0; q < 9; q++) f[o + q] += om * (eq(q, r, u, v) - f[o + q]); }
+    if (avg) { U[c] += u; V[c] += v; } }
+  for (let k = 0; k < nz; k++) for (let i = 1; i < nx - 1; i++) { const c = k * nx + i; if (wall[c]) continue; for (let q = 0; q < 9; q++) { const kk = k - ez[q], a = kk * nx + i - ex[q]; f2[c * 9 + q] = kk < 0 || kk >= nz ? eq(q, 1, 0, -.03) : wall[a] ? f[c * 9 + op[q]] : f[a * 9 + q]; } }
+  [f, f2] = [f2, f]; }
+console.log('density', rmax.toFixed(3), cnt.join(' ')); const S = .60 / .085; for (let c = 0; c < N; c++) { U[c] *= S / na; V[c] *= S / na; } // metres per second at half water
+// wave energy: made at the inflows, carried along, spreading and dying out
+let E = new Float32Array(N), E2 = new Float32Array(N); const at = (A, x, z) => { x = Math.max(0, Math.min(nx - 1.001, x)); z = Math.max(0, Math.min(nz - 1.001, z)); const i = x | 0, k = z | 0, a = x - i, b = z - k, o = k * nx + i; return (A[o] * (1 - a) + A[o + 1] * a) * (1 - b) + (A[o + nx] * (1 - a) + A[o + nx + 1] * a) * b; };
+const dt = .08; for (let s = 0; s < 700; s++) { for (let k = 1; k < nz - 1; k++) for (let i = 1; i < nx - 1; i++) { const c = k * nx + i; if (wall[c]) { E2[c] = .25 * (E[c - 1] + E[c + 1] + E[c - nx] + E[c + nx]) * .9; continue; } if (src[c] && src[c] < 4) { E2[c] = 1; continue; } const a = at(E, i - U[c] * 1.3 * dt / d, k - V[c] * 1.3 * dt / d), l = .25 * (E[c - 1] + E[c + 1] + E[c - nx] + E[c + nx]); E2[c] = (a + (l - a) * .45) * Math.exp(-dt / 6); } [E, E2] = [E2, E]; }
+const out = Buffer.alloc(N * 3), enc = v => Math.round(127.5 + 127.5 * Math.sign(v) * Math.sqrt(Math.min(1, Math.abs(v)))); let mx = 0;
+for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const c = k * nx + i, o = ((nz - 1 - k) * nx + i) * 3; mx = Math.max(mx, Math.hypot(U[c], V[c])); out[o] = enc(U[c]); out[o + 1] = enc(V[c]); out[o + 2] = Math.round(255 * Math.min(1, E[c])); }
+const info = await sharp(out, { raw: { width: nx, height: nz, channels: 3 } }).webp({ lossless: true, effort: 6 }).toFile('assets/stream/flow.webp'); console.log('flow', info.size >> 10, 'KB  max', mx.toFixed(2), 'm/s');
+// stones that split the current: contact line, radius, water speed and direction in front
+for (const p of rocks) { const xs = p.map(q => q[0]), ys = p.map(q => q[1]), X = (Math.min(...xs) + Math.max(...xs)) / 2, Y = Math.max(...ys) - .25 * (Math.max(...ys) - Math.min(...ys)); if (Y > 1040) continue; const z = F * HC / (VH - (1 - Y / H)), x = (X / W - .5) * W / H * z / F, R = (Math.max(...xs) - Math.min(...xs)) / 2 / H * z / F; let u = 0, v = 0, n = 0; for (let a = 0; a < 24; a++) { const i = Math.round((x + Math.cos(a / 24 * 6.283) * (R + .25) - x0) / d), k = Math.round((z + Math.sin(a / 24 * 6.283) * (R + .25) - z0) / d), c = k * nx + i; if (i > 0 && i < nx && k > 0 && k < nz && !wall[c]) { u += U[c]; v += V[c]; n++; } } u /= n || 1; v /= n || 1; console.log(`[${[x, z, R, u, v].map(q => +q.toFixed(2)).join(', ')}],`); }
+// arrows over the plate for checking by eye
+const ar = []; for (let k = 2; k < nz; k += 4) for (let i = 2; i < nx; i += 4) { const c = k * nx + i; if (wall[c]) continue; const [X, Y] = px(i, k), q = .5 / d, [X2, Y2] = px(i + U[c] * q * 2, k + V[c] * q * 2); ar.push(`<path d="M${X} ${Y}L${X2} ${Y2}" stroke="rgb(${Math.round(255 * Math.min(1, E[c]))},255,80)" stroke-width="2"/><circle cx="${X}" cy="${Y}" r="2.5" fill="#f0f"/>`); }
+await sharp('assets/stream/plate.webp').composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${ar.join('')}</svg>`) }]).toFile('shots/flow.png');
