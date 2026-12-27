@@ -10,22 +10,23 @@ def plaster(name, tint, disp=.012):
     m = pbr(name, T+'/white_plaster_rough_01', .35, None, 0, 1.)
     g = m.add('NewGeometry'); z = m.coord(); isl = g.outputs['Random Per Island']
     grime = m.noise(m.scale(z, (.9, .9, .25)), 1., 8, .62); fine = m.noise(z, 7., 5, .6)
-    c = m.mix(m.mix((.80, .79, .77), m.raw, .45), tint, 1., 'MULTIPLY'); c = m.mix(c, (.55, .50, .44), m.math('MULTIPLY', m.ramp(grime, [(.5, 0.), (.72, 1.)]), .34)); c = m.mix(c, m.attr('col'), 1., 'MULTIPLY')
-    b = m.add('Bevel', {'Radius': .07}, samples=6).outputs[0]; h = m.math('ADD', m.math('MULTIPLY', m.noise(z, 1.6, 3), 3.), m.math('MULTIPLY', fine, .5))
+    c = m.mix(m.mix((.90, .895, .88), m.raw, .16), tint, 1., 'MULTIPLY'); c = m.mix(c, (.55, .50, .44), m.math('MULTIPLY', m.ramp(grime, [(.54, 0.), (.76, 1.)]), .13)); c = m.mix(c, m.attr('col'), 1., 'MULTIPLY')
+    b = m.add('Bevel', {'Radius': .15}, samples=8).outputs[0]; h = m.math('ADD', m.math('MULTIPLY', m.noise(z, 1.1, 3), 5.), m.math('MULTIPLY', fine, .5))
     m.set(Base_Color=c, Roughness=.85, Normal=m.bump(h, disp, .8, b)); return m
 WHITE = plaster('white', (1, 1, 1)); CREAM = plaster('cream', (1., .87, .68)); PINK = plaster('pink', (.95, .68, .52)); OCHRE = plaster('ochre', (.93, .70, .42))
 def flat(name, c, rough=.5, noise=.35, sc_=6., bevel=0, metal=0.):
     m = M(name); v = m.coord(); n = m.noise(v, sc_, 6, .6); m.set(Base_Color=m.mix(c, tuple(x*(1-noise) for x in c), n), Roughness=rough, Metallic=metal, Normal=m.bump(n, .01, .5)); return m
-DOME = flat('dome', (.022, .105, .36), .38, .45, 2.5); BLUEW = flat('bluewood', (.03, .13, .33), .5, .5, 9.); BROWNW = flat('brownwood', (.16, .085, .045), .6, .5, 9.); GREYW = flat('greywood', (.38, .42, .42), .6, .3, 9.)
+DOME = flat('dome', (.016, .125, .46), .30, .28, 2.5); BLUEW = flat('bluewood', (.022, .150, .42), .5, .5, 9.); BROWNW = flat('brownwood', (.16, .085, .045), .6, .5, 9.); GREYW = flat('greywood', (.38, .42, .42), .6, .3, 9.)
 STONE = pbr('stone', T+'/stone_floor', .3, (.95, .9, .85), .02); WOOD = pbr('wood', T+'/wood_planks_grey', .5, (.75, .62, .5), .01); TERRA = flat('terra', (.36, .15, .075), .8, .4, 5.)
-METAL = flat('metal', (.05, .05, .05), .4)
+METAL = flat('metal', (.05, .05, .05), .4); CLOTH = flat('cloth', (.86, .83, .76), .9, .08, 3.); PAVE = flat('pave', (.50, .47, .43), .85, .35, 3.)
+POOL = M('pool'); _v = POOL.coord(); _n = POOL.noise(_v, 2.6, 3, .5); POOL.set(Base_Color=(.012, .26, .33), Roughness=.04, Normal=POOL.bump(_n, .05, .5), Emission_Color=POOL.mix((.02, .42, .50), (.12, .78, .74), POOL.ramp(_n, [(.35, 0.), (.65, 1.)])), Emission_Strength=0.)
 # rock: layered volcanic cliff
 rk = pbr('rock', T+'/cliff_side', .045, None, .0); v = rk.coord(); big = rk.tex(T+'/rock_face_03/diff.jpg', rk.scale(v, .016)); 
 strata = rk.noise(rk.scale(v, (.012, .012, .22)), 1., 7, .65); c = rk.mix(rk.raw, big, .5); c = rk.mix(c, rk.ramp(strata, [(.36, (.30, .19, .14)), (.47, (.62, .40, .28)), (.55, (.34, .27, .24)), (.66, (.75, .62, .50))]), .85, 'MULTIPLY'); c = rk.mix((0, 0, 0), c, 1.); c = rk.mix(c, rk.ramp(rk.noise(rk.scale(v, (.3, .3, .9)), 1., 12, .78), [(.36, (.35, .33, .33)), (.5, (1.45, 1.32, 1.2)), (.66, (2.3, 2.1, 1.9))]), 1., 'MULTIPLY')
 scrub = rk.ramp(rk.noise(v, .35, 8, .7), [(.52, 0.), (.6, 1.)]); up = rk.add('SeparateXYZ', {0: rk.add('NewGeometry').outputs['Normal']}).outputs[2]; scrub = rk.math('MULTIPLY', scrub, rk.ramp(up, [(.45, 0.), (.75, .8)])); c = rk.mix(c, (.075, .08, .035), scrub)
 rk.set(Base_Color=c, Roughness=.95, Normal=rk.bump(rk.math('ADD', rk.math('MULTIPLY', rk.h, 1.), rk.math('MULTIPLY', rk.noise(v, .5, 10, .7), 3.4)), 2.0, 1.))
 # windows: three lamp groups, strength switched by a shared value node per state
-PANES = []; LAMPS = [[], [], []]
+PANES = [(1, POOL.b.inputs['Emission Strength'], .85)]; LAMPS = [[], [], []]
 def pane(g, k):
     m = M(f'pane{g}{k}'); v = m.coord(); n = m.noise(v, 1.3, 3); col = [(1., .62, .27), (1., .70, .36), (1., .52, .19)][k % 3]
     e = m.mix(tuple(x*.35 for x in col), col, m.ramp(n, [(.3, 0.), (.65, 1.)])); m.set(Base_Color=(.03, .035, .045), Roughness=.12, Emission_Color=e, Emission_Strength=0.); PANES.append((g, m.b.inputs['Emission Strength'], [2.6, 1.6, 3.4][k % 3])); return m
@@ -57,11 +58,11 @@ a, b = len(ss), len(dd); I = np.arange(a*b).reshape(a, b); F = np.stack([I[:-1, 
 for f_ in ('namaqualand_cliff_01', 'namaqualand_cliff_02', 'rock_face_02', 'namaqualand_boulder_04'): # scanned rock set into the slope
     o = max([q for q in gltf(f'{T}/{f_}/{f_}.gltf') if q.type == 'MESH'], key=lambda q: len(q.data.polygons)); bb = [Vector(q) for q in o.bound_box]; ct = sum(bb, Vector())/8; sz_ = max(o.dimensions); print(f_, tuple(round(x, 1) for x in o.dimensions)); m = o.data.materials[0]; t = m.node_tree; pb = next(x for x in t.nodes if x.type == 'BSDF_PRINCIPLED'); w = M.__new__(M); w.m = m; w.t = t; w.n = t.nodes; w.l = t.links
     k = pb.inputs['Base Color'].links[0].from_socket; hs = w.add('HueSaturation', {'Color': k, 'Saturation': .5, 'Value': .95}).outputs[0]; ob = w.add('ObjectInfo').outputs['Random']; w.l.new(w.mix(hs, w.ramp(ob, [(0, (.60, .34, .23)), (.4, (.92, .58, .42)), (.7, (.52, .38, .32)), (1, (1.05, .80, .60))]), 1., 'MULTIPLY'), pb.inputs['Base Color'])
-    for i in range({'namaqualand_boulder_04': 45}.get(f_, 105)):
-        s = R.uniform(40, L-2); p, n, t_ = axis(s); d = width(s)+(R.uniform(1, 45) if i % 4 else R.uniform(-9, 1)); q = p+n*d; q.z = tz(s, d, p.z); k = R.uniform(9, 24)/sz_*(.3 if 'boulder' in f_ or d < width(s) else 1.); inst(o, Matrix.Translation(q-n*k*sz_*.12) @ Matrix.Rotation(math.atan2(n.y, n.x)+math.pi/2+R.gauss(0, .5), 4, 'Z') @ Matrix.Rotation(-R.uniform(.1, .6), 4, 'X') @ Matrix.Scale(k, 4) @ Matrix.Translation(-ct) @ Matrix.Rotation(0, 4, 'X') @ o.matrix_world.to_3x3().normalized().to_4x4())
+    for i in range({'namaqualand_boulder_04': 16}.get(f_, 105)):
+        s = R.uniform(40, L-2); p, n, t_ = axis(s); d = width(s)+(R.uniform(5, 45) if 'boulder' in f_ or i % 5 else R.uniform(-3, 2)); q = p+n*d; q.z = tz(s, d, p.z); k = R.uniform(9, 24)/sz_*(.3 if 'boulder' in f_ or d < width(s) else 1.); inst(o, Matrix.Translation(q-n*k*sz_*.12) @ Matrix.Rotation(math.atan2(n.y, n.x)+math.pi/2+R.gauss(0, .5), 4, 'Z') @ Matrix.Rotation(-R.uniform(.1, .6), 4, 'X') @ Matrix.Scale(k, 4) @ Matrix.Translation(-ct) @ Matrix.Rotation(0, 4, 'X') @ o.matrix_world.to_3x3().normalized().to_4x4())
     bpy.data.objects.remove(o)
 # ---------------- houses
-MATS = [WHITE, CREAM, PINK, OCHRE, DOME, BLUEW, BROWNW, GREYW, STONE, WOOD, TERRA, METAL]; det = Geo(); BODY = []
+MATS = [WHITE, CREAM, PINK, OCHRE, DOME, BLUEW, BROWNW, GREYW, STONE, WOOD, TERRA, METAL, POOL, CLOTH, PAVE]; det = Geo(); BODY = []
 def opening(cut, M4, y, z, w, h, arched, mi_frame, depth=.28, x=0., glass=None, door=False, bars=True, sill=True):
     P = arch(w, h) if arched else [(-w/2, 0), (w/2, 0), (w/2, h), (-w/2, h)]; Q = [(y+a, z+b) for a, b in P]
     cut.prism(Q, x-depth, x+.6, M4)
@@ -86,7 +87,7 @@ def finish(g, cut, tint, mat):
 def house(p, ang, w, d, h, kind, near):
     """p: roof-level centre of the front edge line, front faces +x"""
     M4 = frame(p, ang); g = Geo(); cut = Geo(); tint = [1-abs(R.gauss(0, .045)) for _ in range(1)]*3; tint = [tint[0], tint[0]*R.uniform(.965, 1.), tint[0]*R.uniform(.90, 1.)]
-    mat = R.choices([WHITE, CREAM, PINK, OCHRE], [84, 9, 4, 3])[0]; fr = R.choices([5, 6, 7, 0], [44, 26, 16, 14])[0]; f0 = 0.; e = near
+    mat = R.choices([WHITE, CREAM, PINK, OCHRE], [91, 5, 3, 1])[0]; fr = R.choices([5, 6, 7, 0], [66, 14, 10, 10])[0]; f0 = 0.; e = near
     if kind == 'vault':
         r = w/2; hv = h-.2; P = [(-r, -h-4), (r, -h-4)]+[(r*math.cos(a), -h*.42+(h*.42+.35)*math.sin(a)) for a in np.linspace(0, math.pi, 22)]; g.prism(P, -d, 0, M4, 0, False)
         z = -h; dw = .95; opening(cut, M4, 0, z, dw, 2.05, False, fr, door=True, glass=gl(0)); 
@@ -95,7 +96,7 @@ def house(p, ang, w, d, h, kind, near):
         det.prism([(-r-.12, -.45*h)]+[(-r-.12, -.5*h)]+[(-r, -.5*h), (-r, -.45*h)], -d, .05, M4, 0)
     else:
         g.box((-d, -w/2, -h-4), (0, w/2, .38), M4); cut.box((-d+.22, -w/2+.22, .02), (-.22, w/2-.22, 1), M4)
-        z = -h; arched = R.random() < .3; n = max(1, int(w/2.0)); dz = R.randrange(n)
+        z = -h; arched = R.random() < .45; n = max(1, int(w/2.0)); dz = R.randrange(n)
         for i in range(n):
             y = -w/2+(i+.5)*w/n+R.uniform(-.12, .12)
             if i == dz: opening(cut, M4, y, z, R.uniform(.95, 1.2), R.uniform(2.05, 2.25), arched, fr, door=True, glass=gl(0))
@@ -105,15 +106,20 @@ def house(p, ang, w, d, h, kind, near):
         for i in range(k): opening(cut, Ms, (i-(k-1)/2)*d*.42+R.uniform(-.3, .3), -h+R.uniform(.95, 1.2), R.uniform(.5, .8), R.uniform(.7, 1.1), R.random() < .25, fr, glass=gl(0))
     finish(g, cut, tint, mat)
     # terrace in front: slab edge parapet, sometimes awning, chimney, pots
-    tw = R.uniform(1.6, 2.6)
-    if R.random() < .8:
-        g = Geo(); g.box((-.1, -w/2-.1, -h-4), (tw, w/2+.1, -h), M4); g.box((tw-.24, -w/2-.1, -h-.1), (tw, w/2+.1, -h+R.uniform(.5, .95)), M4)
+    pool = R.random() < (.42 if p.y < 100 else .30); tw = R.uniform(3.0, 3.7) if pool else R.uniform(1.6, 2.6)
+    if pool: # plunge pool in a white rim, lit from inside at dusk
+        y0 = -w*.44; y1 = y0+w*R.uniform(.48, .62); det.box((tw-2.05, y0-.22, -h-.2), (tw-.05, y1+.22, -h+.20), M4, 0); det.box((tw-1.83, y0, -h-.1), (tw-.27, y1, -h+.215), M4, 12)
+    if (pool or R.random() < .22) and w > 4.6: # parasol and two loungers
+        yu = w*.33; Mu = M4 @ Matrix.Translation((tw*.55, yu, -h)); det.tube([(0, 0, 0), (0, 0, 2.5)], .03, 6, 9, Mu); det.lathe([(1.22, 2.02), (1.25, 2.08), (.62, 2.36), (0, 2.58)], Mu, 13, 8, False)
+        for q in (-.62, .62): det.box((-.75, q-.27, .22), (.55, q+.27, .32), Mu, 9); det.box((-.75, q-.25, .32), (.55, q+.25, .42), Mu, 13); det.poly([(-.75, q-.25, .36), (-.75, q+.25, .36), (-1.2, q+.25, .82), (-1.2, q-.25, .82)], [(0, 1, 2, 3)], Mu, 13)
+    if pool or R.random() < .85:
+        g = Geo(); g.box((-.1, -w/2-.1, -h-4), (tw, w/2+.1, -h), M4); g.box((tw-.24, -w/2-.1, -h-.1), (tw, w/2+.1, -h+(.30 if pool else R.uniform(.45, .8))), M4)
         for s in (-1, 1):
             if R.random() < .6: g.box((0, s*(w/2)-.12, -h-.1), (tw, s*(w/2)+.12, -h+.7), M4)
         finish(g, None, tint, WHITE)
-        for _ in range(R.choice((0, 1, 2, 3))):
+        for _ in range(R.choice((0, 1, 1, 2, 3))):
             y = R.uniform(-w/2+.4, w/2-.4); r = R.uniform(.16, .26); Mp = M4 @ Matrix.Translation((tw-.6, y, -h)); det.lathe([(r*.6, 0), (r*.95, r*1.1), (r*.85, r*1.8), (r, r*2), (r*.8, r*1.95), (0, r*1.8)], Mp, 10, 14); BUSH.append((Mp @ Vector((0, 0, r*2.6)), r*1.6, 'g' if R.random() < .7 else 'p'))
-    if R.random() < .28: # pergola of round beams with reed roof
+    if not pool and R.random() < .16: # pergola of round beams with reed roof
         for s in (-1, 0, 1): det.tube([(tw-.3, s*w*.4, -h), (tw-.3, s*w*.4, -.75)], .05, 6, 9, M4)
         for i in range(7): y = -w*.45+i*w*.15; det.tube([(0, y, -.6), (tw+.1, y, -.72)], .035, 6, 9, M4)
         for i in range(12): x = .1+i*tw/12; det.box((x, -w*.48, -.68), (x+.1, w*.48, -.65), M4, 9)
@@ -143,24 +149,39 @@ def dome(p, ang, s, gable=True):
         finish(g, cut, (1, 1, .97), WHITE)
     for y in (-1.3, 1.3): bulb(M4 @ Vector((.5, y, -h+3.)), 0, 30*s)
     bulb(Mc @ Vector((-r-.7, -1.4, .5)), 1, 26*s); bulb(Mc @ Vector((.6, -r-.8, .5)), 1, 26*s)
-def stairs(s, d0, d1, w=1.7):
-    p, n, t = axis(s); ang = math.atan2(n.y, n.x); k = int((d1-d0)/.36); g = Geo(); M4 = frame(Vector((p.x, p.y, p.z)), ang)
-    for i in range(k): x = d0+i*.36; z = -x*RISE/RUN+.35; g.box((x, -w/2, z-2.5), (x+.37, w/2, z), M4, 0)
+def stairs(s, d0, d1, w=1.25):
+    p, n, t = axis(s); ang = math.atan2(n.y, n.x); k = int((d1-d0)/.36); g = Geo(); M4 = frame(Vector((p.x, p.y, p.z)), ang); top = lambda x: -x*RISE/RUN+.30; bend = lambda x: 1.1*math.sin(x*.16+s)
+    for i in range(k):
+        x = d0+i*.36; z = top(x); y = bend(x); g.box((x, y-w/2, z-2.5), (x+.37, y+w/2, z), M4, 0); det.box((x+.05, y-w/2+.06, z), (x+.35, y+w/2-.06, z+.012), M4, 14)
+    N_ = 26; X = np.linspace(d0, d1, N_)
     for sd in (-1, 1):
-        for i in range(0, k, 4): x = d0+i*.36; z = -x*RISE/RUN+.35; g.box((x, sd*w/2-.14, z-3), (x+1.45, sd*w/2+.14, z+.62), M4, 0)
-        for i in range(3, k, 16): x = d0+i*.36; bulb(M4 @ Vector((x, sd*(w/2+.4), -x*RISE/RUN+1.7)), (i//16) % 3, 9)
-    finish(g, None, (.97, .96, .93), WHITE)
-DOMES = [(108, 2, 1.05, -.1), (84, 5, .95, .1), (132, 4, 1., -.15), (188, 1, 1.05, .1)]; STAIR = [70, 97, 120, 158, 206]
+        V = []; 
+        for x in X:
+            y = bend(x)+sd*(w/2+.12)
+            for dy, dz in ((-.13, -3.), (.13, -3.), (.13, .50), (.07, .58), (-.07, .58), (-.13, .50)): V.append((x, y+dy, top(x)+dz))
+        g.poly(V, [(j*6+i, j*6+(i+1) % 6, (j+1)*6+(i+1) % 6, (j+1)*6+i) for j in range(N_-1) for i in range(6)]+[tuple(range(6))[::-1], tuple(range(len(V)-6, len(V)))], M4, 0)
+        for i in range(3, k, 16): x = d0+i*.36; bulb(M4 @ Vector((x, bend(x)+sd*(w/2+.45), top(x)+1.2)), (i//16) % 3, 8)
+    finish(g, None, (.99, .985, .97), WHITE)
+def windmill(p, ang, sc_=1.):
+    M4 = frame(p, ang, sc_); g = Geo(); g.lathe([(0, -3), (3.0, -3), (2.75, 0), (2.35, 5.6), (2.45, 5.75), (0, 5.8)], M4, 0, 40); cut = Geo(); opening(cut, M4 @ Matrix.Translation((2.62, 0, 0)), 0, .2, 1.0, 2.0, True, 5, door=True, glass=1); opening(cut, M4 @ Matrix.Translation((2.45, 0, 0)), 0, 3.4, .6, .8, False, 5, glass=4); finish(g, cut, (1, 1, .97), WHITE)
+    det.lathe([(2.75, 5.7), (2.6, 5.95), (0, 8.0)], M4, 6, 28); H_ = Vector((3.1, 0, 5.9)); det.tube([(0, 0, 5.9), tuple(H_+Vector((.5, 0, 0)))], .16, 8, 6, M4); rim = []
+    for i in range(12):
+        a = i*math.pi/6+.15; e = H_+Vector((0, 4.1*math.cos(a), 4.1*math.sin(a))); det.tube([tuple(H_), tuple(e)], .055, 5, 6, M4); rim.append(e)
+        if i % 2 == 0: a2 = a+.40; det.poly([tuple(H_+Vector((.05, 1.1*math.cos(a), 1.1*math.sin(a)))), tuple(H_+Vector((.05, 3.9*math.cos(a), 3.9*math.sin(a)))), tuple(H_+Vector((.16, 3.3*math.cos(a2), 3.3*math.sin(a2))))], [(0, 1, 2)], M4, 13) # half-furled sails
+    for i in range(12): det.tube([tuple(rim[i]), tuple(rim[(i+1) % 12])], .025, 4, 6, M4)
+    bulb(M4 @ Vector((3.3, 1.6, 2.6)), 0, 22)
+DOMES = [(108, 2, 1.12, -.1), (84, 5, 1.02, .1), (132, 4, 1.05, -.15), (188, 1, 1.15, .1), (160, 3, .9, .2), (92, 0, .95, 0)]; STAIR = [74, 120, 172]; MILLS = [(146, -7.5, 1.05), (212, -4., 1.)]
 for s, k, z, a in DOMES: p, n, t = axis(s); dome(p+n*(k*RUN+2.6)+Vector((0, 0, -(k-1)*RISE+.4)), math.atan2(n.y, n.x)+a, z)
 for s in STAIR: stairs(s, 0, width(s)-2)
+for s, d, z in MILLS: p, n, t = axis(s); q = p+n*d+Vector((0, 0, 1.6)); windmill(q, math.atan2(n.y, n.x)-.75, z); a_ = project(q+Vector((0, 0, 6))) if bpy.context.scene.camera else None; print('mill', tuple(q))
 for k in range(-1, 11):
     s = R.uniform(0, 4) + 9
     while s < L-3:
-        w = R.uniform(4., 7.6); c = s+w/2; p, n, t = axis(c); d = k*RUN+R.uniform(-.5, .9); keep = d < width(c)-2 and R.random() < (.97 if k < 5 else .97-.10*(k-4)) and N.noise((c*.06, k*.5, 2.2)) > -.42-(.05*(6-k) if k < 6 else 0)
-        if k > 6 and c < 118: keep = False
-        if any(abs(c-x) < w/2+1.1 for x in STAIR) and k >= 0: keep = False
+        w = R.uniform(4., 7.6); c = s+w/2; p, n, t = axis(c); d = k*RUN+R.uniform(-.5, .9); keep = d < width(c)-2 and R.random() < (.99 if k < 7 else .99-.10*(k-6)) and N.noise((c*.06, k*.5, 2.2)) > -.62-(.05*(6-k) if k < 6 else 0)
+        if k > 7 and c < 104: keep = False
+        if any(abs(c-x) < w/2+1.5 for x in STAIR) and k >= 0: keep = False
         if any(abs(c-x) < w/2+3.6*z and q-1.6 <= k <= q+1 for x, q, z, a in DOMES): keep = False
-        if keep: h = R.uniform(2.85, 3.3); two = R.random() < .16; house(p+n*(d+2)+Vector((0, 0, -d*RISE/RUN+R.uniform(-.2, .75)+(1.6 if two else 0))), math.atan2(n.y, n.x)+R.gauss(0, .1), w, R.uniform(4.6, 6.2), h+(1.6 if two else 0), 'vault' if R.random() < .27 else 'cube', s < 90)
+        if keep: h = R.uniform(2.85, 3.3); two = R.random() < .16; house(p+n*(d+2)+Vector((0, 0, -d*RISE/RUN+R.uniform(-.2, .75)+(1.6 if two else 0))), math.atan2(n.y, n.x)+R.gauss(0, .1), w, R.uniform(4.6, 6.2), h+(1.6 if two else 0), 'vault' if R.random() < .50 else 'cube', s < 90)
         s += w+R.choice((0, .05, .3, 1.2, 2.4)) if keep else w*.6
 import time as _t; print('gen', _t.process_time()); print('houses', len(BODY), 'lamps', [len(l) for l in LAMPS], flush=True)
 # ---------------- bougainvillea and green shrubs: thousands of small bent bracts
@@ -171,9 +192,11 @@ def bush(p, r, kind, n, size, squash=(1, 1, .75)):
     g = npr.random(n) < {'p': .28, 'g': 1., 'o': .4}[kind]; cl = np.where(g[:, None], np.array([.055, .10, .025])*npr.uniform(.6, 1.6, n)[:, None], np.array([[.62, .018, .20], [.72, .04, .30], [.50, .01, .14]])[npr.integers(0, 3, n)]*npr.uniform(.75, 1.15, n)[:, None])
     LEAF.append((np.stack([q-u*sz, q-w*sz*.55+k, q+u*sz, q+w*sz*.55+k], 1), cl))
 for p, r, k in BUSH: bush(p, r, k, 140, .055 if p.y < 60 else .08)
-for s, k, r in ((40, 5.2, 1.6), (44, 2.6, 1.9), (60, 1.2, 1.7), (76, 4.5, 1.9), (84, 2.6, 1.8), (106, 5.3, 1.8), (120, 2.2, 2.2), (150, 2.7, 2.), (172, 3., 2.2)):
+for s, k, r in ((40, 5.2, 1.6), (44, 2.6, 1.9), (60, 1.2, 1.7), (76, 4.5, 1.9), (84, 2.6, 1.8), (106, 5.3, 1.8), (120, 2.2, 2.2), (150, 2.7, 2.), (172, 3., 2.2), (66, 3.4, 1.6), (92, 1.8, 1.7), (100, 3.8, 1.8), (114, .8, 2.), (128, 5.6, 1.9), (140, 1.4, 2.1), (180, 4.6, 2.4), (52, 4.2, 1.5)):
     p, n, t = axis(s); 
     for j in range(5): q = p+n*(k*RUN+1.9+R.uniform(-.8, 1.))+t*R.uniform(-1.7, 1.7)*r*.6; bush((q.x, q.y, q.z-k*RISE+.5-j*.45), r*R.uniform(.45, .75), 'p', 900, .07 if s < 70 else .11)
+for i in range(260): # low shrubs and flowers wherever soil shows between the houses
+    q = R.uniform(30, L-4); d = R.uniform(1, width(q)+3); p, n, t = axis(q); v = p+n*d; bush((v.x, v.y, tz(q, d, p.z)+.25), R.uniform(.5, 1.1), 'p' if i % 4 == 0 else 'g', 260, .09, (1, 1, .55))
 # ---------------- foreground terrace, bottom right, with pergola post and bougainvillea
 CAM = Vector((0, 0, 82.5)); YAW = math.radians(9); camera(CAM, CAM+Vector((math.sin(YAW), math.cos(YAW), -.115)), 57); cm = bpy.context.scene.camera.matrix_world.to_3x3(); TN = .543
 def ray(u, v): return (cm @ Vector(((u-.5)*2*TN, (v-.5)*2*TN*9/16, -1)))
@@ -197,7 +220,7 @@ sh = Geo(); hz = Vector((SUNDIR.x, SUNDIR.y, 0)).normalized(); side = Vector((hz
 for i in range(-9, 10): q = c0+hz*0+side*(i*.58+R.uniform(-.05, .05)); sh.tube([q-Vector((0, 0, .9)), q+Vector((0, 0, .75))], .1, 6)
 for j in (-.85, .72): sh.tube([c0-side*7+Vector((0, 0, j)), c0+side*7+Vector((0, 0, j))], .09, 6)
 so = sh.mesh('casters', [WOOD]); so.visible_camera = False; so.visible_diffuse = False
-Mp = Matrix.Translation(onz(.815, .247, zt+.46)-Vector((0, 0, .03))) @ Matrix.Scale(.72, 4); det.lathe([(.17, 0), (.27, .3), (.3, .5), (.25, .62), (.29, .68), (.25, .68), (0, .58)], Mp, 10, 40); bush(tuple(Mp @ Vector((0, 0, 1.05))), .36, 'g', 1500, .03)
+_w = min(W, key=lambda q: abs(project(q+Vector((0, 0, zt+.46))).x-.80) if (q-Vector((CAM.x, CAM.y, 0))).length > 2 else 9); Mp = Matrix.Translation(Vector((_w.x, _w.y, zt+.445))) @ Matrix.Scale(.72, 4); det.lathe([(.17, 0), (.27, .3), (.3, .5), (.25, .62), (.29, .68), (.25, .68), (0, .58)], Mp, 10, 40); bush(tuple(Mp @ Vector((0, 0, 1.05))), .36, 'g', 1500, .03)
 def spray(o, d, ln, n, droop=1., size=.026, fl=.8):
     '''one arching cane: leaves along it, flower tufts towards the tip'''
     d = Vector(d).normalized(); P = []; p = Vector(o); st = ln/14

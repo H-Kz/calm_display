@@ -55,7 +55,7 @@ void main(){ vec2 uv=vUv; vec3 G=texture(tG,uv).rgb; float near=smoothstep(.36,.
       bg=mix(bg,skyCol(normalize(vec3(d.xy,.004)))*.82,smoothstep(.030,.0,-el)*.62); }
     col+=bg*(1.-cov); }
   if(cov>.004){ vec3 a=K.rgb*.75; vec2 lu=vec2(uv.x,uv.y/3.); vec3 L=vec3(texture(tLamp,lu+vec2(0,2./3.)).r,texture(tLamp,lu+vec2(0,1./3.)).r,texture(tLamp,lu).r); L*=L*3.5; float lamp=dot(L,uLamp.xyz);
-    vec3 lc=mix(uLampC,vec3(1.,.72,.42),sat(lamp*.35)); vec3 c=S*uSunC+a*uAmb+lamp*lc; float z=G.g*G.g*400.; vec3 hz=skyCol(normalize(vec3(d.xy,.05)))*mix(.62,.55,uDusk); c=mix(c,hz*cov,(1.-exp(-max(z-30.,0.)/1150.))); col+=c; }
+    vec3 lc=mix(uLampC,vec3(1.,.72,.42),sat(lamp*.35)); float pool=smoothstep(.25,.6,(K.g-K.r)/max(K.g,.002))*smoothstep(.45,.7,K.g/max(K.b,.002))*step(.02,K.g); lc=mix(lc,vec3(.04,.62,.66),pool*(1.-G.b)); vec3 c=S*uSunC+a*uAmb+lamp*lc; float z=G.g*G.g*400.; vec3 hz=skyCol(normalize(vec3(d.xy,.05)))*mix(.62,.55,uDusk); c=mix(c,hz*cov,(1.-exp(-max(z-30.,0.)/1150.))); col+=c; }
   fragColor=vec4(col,1.); }`;
 
 export default {
@@ -95,7 +95,7 @@ export default {
   rares: [{ kind: 'sailboat', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {
     const v = f.level, t = f.t; fx.shimmer(.60, .335, .4, .14, .0007); fx.glow(.735, .28, .34, [255, 140, 60], .34 - .16 * v); fx.light([40, 40, 90], -.34 * Math.max(0, v - .5)); fx.light([255, 210, 160], .30 * Math.max(0, .5 - v));
-    [[.158, .43], [.116, .48], [.045, .705], [.155, .857], [.223, .717], [.305, .545], [.355, .39], [.193, .785], [.245, .79], [.27, .405], [.10, .40], [.50, .575], [.325, .80]].forEach(([x, y], i) => fx.glow(x, y, .030, [255, 176, 90], Math.max(0, Math.min(1, v * 2.4 - i * .09)) * (.40 + .04 * Math.sin(t * .4 + i))));
+    [[.155, .43], [.17, .49], [.219, .715], [.187, .795], [.241, .795], [.305, .525], [.315, .565], [.355, .39], [.361, .435], [.037, .35], [.213, .35], [.345, .48], [.30, .39]].forEach(([x, y], i) => fx.glow(x, y, .030, [255, 176, 90], Math.max(0, Math.min(1, v * 2.4 - i * .09)) * (.40 + .04 * Math.sin(t * .4 + i))));
     if (f.rare) { const p = f.rare.p, a = Math.min(1, p * 8, (1 - p) * 6); fx.sprite(c => { c.fillStyle = '#d9a981'; c.beginPath(); c.moveTo(.05, -.95); c.quadraticCurveTo(-.22, -.5, -.36, -.12); c.lineTo(.05, -.12); c.fill(); c.fillStyle = '#c79873'; c.beginPath(); c.moveTo(.08, -.9); c.quadraticCurveTo(.3, -.45, .44, -.1); c.lineTo(.08, -.13); c.fill(); c.fillStyle = '#5a5866'; c.beginPath(); c.moveTo(-.46, -.08); c.lineTo(.5, -.1); c.quadraticCurveTo(.44, .02, .3, .02); c.lineTo(-.4, .02); c.fill(); }, .625 + .08 * p, .59, .055, a); }
   } },
 };

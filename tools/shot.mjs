@@ -6,7 +6,7 @@ run(() => withPage({ ids: [id], ui: !!a.ui, nogl: !!a.nogl, w: +(a.w || 1920), h
   if (a.ui) { // the real app, running live
     await page.evaluate(async (id, l) => { const c = window.__calm; if (l != null) c.engine.levels[id] = l; await c.show(id); }, id, a.level != null ? +a.level : null);
     if (a.rare) await page.evaluate(k => window.__calm.forceRare(k), a.rare); await new Promise(r => setTimeout(r, Math.min(20, +(a.t ?? 2.5)) * 1000));
-    await page.mouse.click(+(a.w || 1920) / 2, +(a.h || 1080) / 2.5); await new Promise(r => setTimeout(r, 900));
+    await page.mouse.click(+(a.w || 1920) / 2, +(a.h || 1080) * .95); await new Promise(r => setTimeout(r, 900));
   } else { await loadScene(page, id, a.level != null ? +a.level : null); await page.evaluate((t, o) => window.__calm.stepTo(t, o), +(a.t ?? 12), { rare: a.rare, p: +(a.p ?? .5), thunder: a.thunder != null ? +a.thunder : undefined }); }
   info = await page.evaluate(() => window.__calm.info()); await page.screenshot({ path: out });
   console.log(`${out}\n${info.mode} tier=${info.tier} t=${info.t.toFixed(2)} calls=${info.calls} create=${Math.round(info.createMs || 0)}ms gpu=${info.gpu || '-'}`);

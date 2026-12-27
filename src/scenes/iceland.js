@@ -11,7 +11,7 @@ export default {
   slider: { name: '波の強さ', icon: 'wave', def: .5 }, assets: ['iceland/sky.webp', 'iceland/rock.webp', 'iceland/dep.webp', 'iceland/lo.webp', 'iceland/hi.webp'],
   credits: [
     { what: '曇り空 (Kloofendal Overcast HDRI, Greg Zaal)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/kloofendal_overcast' },
-    { what: '岩肌の質感 (Rock Face 03 / Rock Boulder Dry)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/rock_face_03' },
+    ...['rock_face_03', 'rock_face_02', 'cliff_side', 'namaqualand_cliff_01', 'namaqualand_cliff_02', 'namaqualand_boulder_03', 'namaqualand_boulder_04', 'namaqualand_boulder_05', 'coast_rocks_05'].map(n => ({ what: '岩の質感と形: ' + n, source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/' + n })),
   ],
   post: { exposure: 1.04, bloom: .16, bloomThreshold: 1, vignette: .26, samples: 2 },
   async create(env) {

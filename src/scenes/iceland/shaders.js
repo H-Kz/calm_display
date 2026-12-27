@@ -16,9 +16,9 @@ vec2 toAS(vec2 xz){ vec2 q=xz-vec2(0.,19.); return vec2(q.x*CB-q.y*SB,q.x*SB+q.y
 vec2 toXZ(vec2 as){ as.y-=Z0; return vec2(as.x*CB+as.y*SB,-as.x*SB+as.y*CB)+vec2(0.,19.); }
 float ground(float z){ return max(Z0-z,0.)*.055; }
 vec3 rg(vec3 c){ return pow(max(c,0.)*2.35,vec3(1.42))*.62; }
-vec3 skyT(vec2 uv){ float az=atan((uv.x-.5)*KX)/TAU, el=(uv.y-VH)*KY/sqrt(1.+pow((uv.x-.5)*KX,2.)); el=max(el,.004); vec2 q=vec2(.655+az*.92-uT*.000032,el*1.42); vec3 c=texture(tSky,q).rgb; float l=luma(c); c=mix(vec3(l)*vec3(.93,1.,1.075),c,.30); c=pow(c,vec3(1.35))*2.35; return mix(c,vec3(.47,.52,.565),exp(-el*16.)*.72); }
+vec3 skyT(vec2 uv,float lod){ float az=atan((uv.x-.5)*KX)/TAU, el=(uv.y-VH)*KY/sqrt(1.+pow((uv.x-.5)*KX,2.)); el=max(el,.004); vec2 q=vec2(.655+az*.92-uT*.000032,el*1.42); vec3 c=textureLod(tSky,q,lod).rgb; float l=luma(c); c=mix(vec3(l)*vec3(.93,1.,1.075),c,.30); c=pow(c,vec3(1.35))*2.35; return mix(c,vec3(.47,.52,.565),exp(-el*16.)*.72); }
 `;
-export const BACK = COMMON + /* glsl */`void main(){ vec3 c=skyT(vUv); vec4 r=texture(tRock,vUv); float d=texture(tDep,vUv).r; vec3 rc=rg(r.rgb); float dist=60.*d/max(1.-d,.01);
+export const BACK = COMMON + /* glsl */`void main(){ vec3 c=skyT(vUv,0.); vec4 r=texture(tRock,vUv); float d=texture(tDep,vUv).r; vec3 rc=rg(r.rgb); float dist=60.*d/max(1.-d,.01);
   float m=texture(tTile,vec2(vUv.x*.9-uT*.0016,vUv.y*2.2)).b; rc=mix(rc,AIR,sat((1.-exp(-dist*.0016))+.26*smoothstep(.35,.8,m)*smoothstep(90.,240.,dist)*exp(-max(vUv.y-VH,0.)*7.))); fragColor=vec4(mix(c,rc,r.a),1.); }`;
 export const SEA_V = COMMON + /* glsl */`in vec3 position; out vec3 vP; out vec2 vAS; out float vH;
 void main(){ float dv=max(VH-position.y,.0006); float z=F*HC/dv; vec2 xz=vec2((position.x-.5)*KX*z,z), p=toAS(xz); float lod=clamp(log2(z*z/(F*HC*260.)*256.*RATE1)*.5,0.,8.);
@@ -26,7 +26,7 @@ void main(){ float dv=max(VH-position.y,.0006); float z=F*HC/dv; vec2 xz=vec2((p
   if(p.y<Z0+76.) for(int i=0;i<5;i++){ float f=breaker(p.x,p.y,uW[i].x+lat(p.x,uW[i].z),strn(p.x,uW[i]),uW[i],s,b,H,df); hb=max(hb,f); float lip=f/max(H,.01); px+=-.42*min(H,1.6)*lip*lip*smoothstep(1.8,0.,abs(s))*b*(1.-b)*4.*smoothstep(.02,.3,H); }
   h=mix(h,h*.4,sat(hb)); vAS=p; vH=hb; vec2 X=toXZ(vec2(p.x,p.y+px)); vP=vec3(X.x,h+hb+ground(p.y),X.y); gl_Position=project(vP); }`;
 export const SEA_F = COMMON + /* glsl */`in vec3 vP; in vec2 vAS; in float vH; out vec4 fragColor;
-vec3 envR(vec3 P,vec3 R,float lod){ R.y=abs(R.y)+.004; vec2 uv=vec2(.5+R.x/(max(R.z,.05)*KX),VH+R.y/(max(R.z,.05)*KY)); vec3 c=skyT(clamp(uv,vec2(0.,VH),vec2(1.,1.3)));
+vec3 envR(vec3 P,vec3 R,float lod){ R.y=abs(R.y)+.004; vec2 uv=vec2(.5+R.x/(max(R.z,.05)*KX),VH+R.y/(max(R.z,.05)*KY)); vec3 c=skyT(clamp(uv,vec2(0.,VH),vec2(1.,1.3)),min(lod*.6,3.));
   vec4 far=textureLod(tRock,clamp(uv,.002,.998),lod); if(uv.x>.5) c=mix(c,mix(rg(far.rgb),AIR,.5),far.a);
   float k=.115*R.z-R.x; float t=(P.x+10.5-.115*(P.z-20.))/max(k,1e-3); t=max(t,.02); if(k>0.){ vec3 Q=P+R*t; if(Q.z<92.){ Q.z=max(Q.z,2.); vec2 w=vec2(.5+Q.x/(Q.z*KX),VH+(Q.y-EYE.y)/(Q.z*KY)); if(w.x<.03) w.y=max(w.y,.42); vec4 n=textureLod(tRock,clamp(w,vec2(.012,.002),vec2(.998)),lod); c=mix(c,rg(n.rgb),n.a*smoothstep(94.,58.,Q.z)); } }
   return c; }
