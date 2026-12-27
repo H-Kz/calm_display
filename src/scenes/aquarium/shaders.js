@@ -67,7 +67,7 @@ uniform vec4 uTP,uTR; uniform float uA,uPx; uniform sampler2D tDist,tMask; // po
 vec3 loc(vec3 w){ float a=uTR.x; w.xz=vec2(cos(a)*w.x+sin(a)*w.z,-sin(a)*w.x+cos(a)*w.z); a=uTR.y; w.xy=vec2(cos(a)*w.x+sin(a)*w.y,-sin(a)*w.x+cos(a)*w.y); a=uTR.z; w.yz=vec2(cos(a)*w.y+sin(a)*w.z,-sin(a)*w.y+cos(a)*w.z); return w; }
 float blade(vec3 p,float L,float c,float th,float sweep){ float t=sat(p.x/L); p.z+=sweep*t*t*L; float w=c*sqrt(max(1.-t*t*.96,0.))*(.62+.62*t*(1.-t)*1.6+.25*(1.-t)); float dx=max(max(-p.x,p.x-L),0.); vec2 q=vec2(max(abs(p.z)-w*.80,0.),p.y); return length(vec3(q,dx))-th*(1.1-.7*t)-.004; }
 float map(vec3 p,out float id){ float side=sign(p.z); vec3 q=vec3(p.xy,abs(p.z)); float tap=1.-.26*smoothstep(.0,-.5,p.x)-.05*smoothstep(.2,.5,p.x); 
-  float sh=sdEllipsoid(vec3(p.x,p.y-.0,p.z/tap),vec3(.50,.185,.40)); float cut=smin(.045-p.y-.0,0.,.0); sh=max(sh,-(p.y+.045)); sh=sh*.8; float rim=length(vec2(length(vec2(p.x/.505,p.z/(.41*tap)))-1.,(p.y+.035)*2.6))*.36-.016; sh=smin(sh,rim,.03); id=0.; float d=sh;
+  float sh=sdEllipsoid(vec3(p.x,p.y-.0,p.z/tap),vec3(.50,.185,.40)); sh=max(sh,-(p.y+.045)); sh=sh*.8; float rim=length(vec2(length(vec2(p.x/.505,p.z/(.41*tap)))-1.,(p.y+.035)*2.6))*.36-.016; sh=smin(sh,rim,.03); id=0.; float d=sh;
   float pl=sdEllipsoid(p-vec3(.02,-.055,0),vec3(.44,.075,.32*tap)); if(pl<d) id=2.; d=smin(d,pl,.02);
   vec3 h=p-vec3(.46,-.01,0); float nod=.06*sin(uTP.w*.5); h.y-=nod*.4*sat(h.x*4.); float nk=sdCapsule(h,vec3(-.06,-.01,0),vec3(.13,.03,0),.066); float hd=sdEllipsoid(h-vec3(.20,.045,0),vec3(.105,.066,.060)); hd=smin(hd,sdEllipsoid(h-vec3(.275,.030,0),vec3(.045,.036,.034)),.03); float nh=smin(nk,hd,.04); if(nh<d) id=hd<nk?3.:1.; d=smin(d,nh,.02);
   // power stroke: down and back, feathered up

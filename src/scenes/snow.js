@@ -1,7 +1,7 @@
 // Moonlit fir clearing. The still world was path-lit offline from CC0 fir scans (src/scenes/snow/plate.js); moon light and
 // sky light are separate layers, so drifting cloud really dims the moon. Snowfall, mist, sparkle, fox are live.
 import * as THREE from 'three';
-import { FRAME, CLOUD, FLAKE_V, FLAKE_F, FOX } from './snow/shaders.js';
+import { FRAME, CLOUD, FLAKE_V, FLAKE_F, FOX, PRINT_V, PRINT_F } from './snow/shaders.js';
 import { HF } from './snow/ground.js';
 
 const BX = [-1.75, 2.75], FZ = 12.2, STRIDE = .43 * .62 / .62; // fox walk
@@ -17,7 +17,7 @@ function sleigh(c, w, h) { // tiny silhouette, flying right
   c.beginPath(); c.arc(5.4, 11.6, 3.6, 0, 7); c.fill(); c.beginPath(); c.ellipse(12.6, 14.2, 2.7, 3.7, .1, 0, 7); c.fill(); c.beginPath(); c.arc(13.4, 9.6, 1.55, 0, 7); c.fill(); c.beginPath(); c.moveTo(11.8, 9); c.lineTo(15, 8.6); c.quadraticCurveTo(13, 5.6, 9.9, 6.8); c.quadraticCurveTo(11.6, 7.2, 11.8, 9); c.fill(); c.lineWidth = 1.2; c.beginPath(); c.moveTo(13.6, 12.6); c.lineTo(17.6, 14.4); c.stroke();
 }
 function foxShape(c) { // fallback, nose right, height about 1
-  c.fillStyle = '#4a2c1e'; c.beginPath(); c.moveTo(.98, -.12); c.quadraticCurveTo(.8, -.24, .74, -.27); c.lineTo(.7, -.44); c.lineTo(.62, -.28); c.quadraticCurveTo(.48, -.1, .3, -.08); c.bezierCurveTo(.05, -.12, -.2, -.12, -.4, -.06); c.bezierCurveTo(-.75, .02, -1, .28, -1.25, .22); c.bezierCurveTo(-1, .42, -.6, .28, -.42, .12); c.lineTo(-.36, .5); c.lineTo(-.28, .5); c.lineTo(-.2, .15); c.lineTo(.3, .16); c.lineTo(.34, .5); c.lineTo(.42, .5); c.lineTo(.46, .1); c.quadraticCurveTo(.62, .02, .68, -.06); c.quadraticCurveTo(.84, -.04, .98, -.12); c.fill(); c.fillStyle = '#1d1614'; for (const x of [-.37, .335]) c.fillRect(x, .28, .08, .24);
+  c.fillStyle = '#3a302b'; c.beginPath(); c.moveTo(.98, -.12); c.quadraticCurveTo(.8, -.24, .74, -.27); c.lineTo(.7, -.44); c.lineTo(.62, -.28); c.quadraticCurveTo(.48, -.1, .3, -.08); c.bezierCurveTo(.05, -.12, -.2, -.12, -.4, -.06); c.bezierCurveTo(-.75, .02, -1, .28, -1.25, .22); c.bezierCurveTo(-1, .42, -.6, .28, -.42, .12); c.lineTo(-.36, .5); c.lineTo(-.28, .5); c.lineTo(-.2, .15); c.lineTo(.3, .16); c.lineTo(.34, .5); c.lineTo(.42, .5); c.lineTo(.46, .1); c.quadraticCurveTo(.62, .02, .68, -.06); c.quadraticCurveTo(.84, -.04, .98, -.12); c.fill(); c.fillStyle = '#1f1c1c'; for (const x of [-.37, .335]) c.fillRect(x, .28, .08, .24);
 }
 export default {
   id: 'snow', name: '雪の静寂', kind: 'hybrid', why: '本物のモミの木のデータに月光と雪を立体で計算して一枚に焼き、降る雪と霧だけを動かすのが最も写真に近いため。',
@@ -39,6 +39,10 @@ export default {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setAttribute('aR', new THREE.BufferAttribute(a, 4));
     const pts = new THREE.Points(geo, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FLAKE_V, fragmentShader: 'precision highp float; out vec4 fragColor;\n' + FLAKE_F, uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, name: 'flakes' }));
     pts.frustumCulled = false; const scene = new THREE.Scene(), cam = new THREE.Camera(); scene.add(pts);
+    // paw prints for one crossing; positions follow the same planted gait as the shader
+    const NPR = 96, pg = new THREE.InstancedBufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); pg.setIndex([0, 1, 2, 0, 2, 3]); const ip = new THREE.InstancedBufferAttribute(new Float32Array(NPR * 4), 4); pg.setAttribute('iP', ip); pg.instanceCount = NPR;
+    const PU = { uS: { value: 0 }, uTr: { value: 0 } }, prints = new THREE.Mesh(pg, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: PRINT_V, fragmentShader: 'precision highp float; out vec4 fragColor;\n' + PRINT_F, uniforms: PU, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, name: 'prints' })); prints.frustumCulled = false; const ps = new THREE.Scene(); ps.add(prints);
+    let prDir = 0; const layPrints = dir => { prDir = dir; const q = env.rng('paw'), C = Math.cos(.18), D = Math.sin(.18); for (let i = 0; i < NPR; i++) { const leg = i & 3, n = i >> 2, o = [0, .5, .25, .75][leg], lz = (leg === 0 || leg === 2 ? 1 : -1) * (leg > 1 ? .042 : .048), s = (n - o) * STRIDE, lx = (leg > 1 ? .175 : -.27) + .13 + .012 * (q() - .5), x = (dir > 0 ? BX[0] : BX[1]) + dir * (s + C * lx - D * lz); ip.setXYZW(i, x, FZ - (D * lx + C * lz), gy(x), s < -.01 ? 1e3 : s + .55 * STRIDE); } ip.needsUpdate = true; };
     const santa = env.sprite(env.paint(1024, 280, sleigh, { sprite: true }), { h: .0235, tint: [.12, .13, .16] });
     let ox = 0, oy = 0; const ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
     return {
@@ -46,15 +50,15 @@ export default {
         env.signal.throwIfAborted(); const t = f.t, R = f.rare; U.uT.value = t; U.uLevel.value = f.level;
         const gust = Math.pow(.5 + .5 * Math.sin(t * .083 + 1.3 * Math.sin(t * .031)), 3), wind = (.10 + .22 * Math.sin(t * .047) + (.55 + .7 * f.level) * gust) * (f.reduced ? .4 : 1); // m/s, mostly to the right
         ox = (ox + wind * f.dt) % 4096; oy = (oy + (.62 + .2 * f.level) * f.dt * (f.reduced ? .6 : 1)) % 4096; U.uOff.value.set(ox, oy, wind); U.uWind.value.set(wind, gust); U.uN.value = .07 + .99 * Math.pow(f.level, 1.35);
-        U.uCloudMoon.value = .90 + .13 * Math.sin(t * .037 + 1) * Math.sin(t * .0213); U.uAlpha.value = 0; santa.set({ alpha: 0 });
+        U.uCloudMoon.value = .90 + .13 * Math.sin(t * .037 + 1) * Math.sin(t * .0213); U.uAlpha.value = 0; santa.set({ alpha: 0 }); if (R?.kind !== 'fox') { prDir = 0; PU.uTr.value = Math.max(0, PU.uTr.value - f.dt / 60); } // tracks slowly fill with snow
         if (R?.kind === 'fox') { const dir = R.seed < .5 ? 1 : -1, T = R.t, v = .74, stop = 3.5, go = 6.3; // walk, ease to a halt, look, walk on
           const w = 1 - ss(stop - .5, stop + .2, T) + ss(go - .2, go + .5, T); let s = v * (T < stop - .5 ? T : 0); if (T >= stop - .5) { s = v * (stop - .5); const n = 24; const e = Math.min(T, 10); for (let i = 0; i < n; i++) { const q = stop - .5 + (e - stop + .5) * (i + .5) / n; s += v * (1 - ss(stop - .5, stop + .2, q) + ss(go - .2, go + .5, q)) * (e - stop + .5) / n; } }
-          const x = dir > 0 ? BX[0] + s : BX[1] - s, y = gy(x), look = ss(stop + .3, stop + 1, T) * (1 - ss(go - .75, go - .15, T)); U.uFox.value.set(x, -FZ, (s / STRIDE) % 1, dir); U.uGy.value = y; U.uY.value.set((gy(x + .2 * dir) - gy(x - .2 * dir)) / .4, f.h, 0, 0);
+          const x = dir > 0 ? BX[0] + s : BX[1] - s, y = gy(x), look = (prDir !== dir && layPrints(dir), PU.uS.value = s, PU.uTr.value = 1, 1) * ss(stop + .3, stop + 1, T) * (1 - ss(go - .75, go - .15, T)); U.uFox.value.set(x, -FZ, (s / STRIDE) % 1, dir); U.uGy.value = y; U.uY.value.set((gy(x + .2 * dir) - gy(x - .2 * dir)) / .4, f.h, 0, 0);
           U.uPose.value.set(-1.15 * look * (1 + .12 * Math.sin(T * 1.7)), .12 * look - .18 * w, w, .03 * Math.sin(T * .9)); U.uAlpha.value = ss(0, .9, T) * (1 - ss(R.dur - 1, R.dur - .05, T)); }
         if (R?.kind === 'santa') { const q = R.p * 2 - 1; santa.set({ x: .622 + .15 * q, y: .795 + .012 * q - .010 * q * q, rot: .05 - .06 * q, alpha: Math.min(1, R.p * 7, (1 - R.p) * 7) }); }
       },
       resize(w, h) { U.uRes.value.set(w, h); },
-      render(f, target) { frame.render(target); santa.render(target); if (U.uAlpha.value > 0 || f.t === 0) fox.render(target); renderer.setRenderTarget(target); renderer.render(scene, cam); },
+      render(f, target) { frame.render(target); santa.render(target); if (PU.uTr.value > 0 || f.t === 0) { renderer.setRenderTarget(target); renderer.render(ps, cam); } if (U.uAlpha.value > 0 || f.t === 0) fox.render(target); renderer.setRenderTarget(target); renderer.render(scene, cam); },
     };
   },
   audio(a) {

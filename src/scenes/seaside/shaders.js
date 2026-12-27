@@ -94,7 +94,7 @@ void main(){ float x=vP.x,z=vP.z; vec3 toC=vec3(0,HC,0)-vP; float dist=length(to
     if(t2>0.&&d>-3.&&t2<30.){ float eg=v*t2-.5*SA*t2*t2; if(eg>-1.) edge=max(edge,eg-d);
       if(D>0.){ float q=sqrt(D), ti=(v-q)/SA, to=(v+q)/SA; float age=t2-ti; if(age>0.){ cover=max(cover,(.62*exp(-age/.55)+.5*exp(-age/5.))*step(t2,to)); wet=max(wet,exp(-max(t2-to,0.)/13.)); 
         if(t2>to) film=max(film,exp(-(t2-to)/1.6)); } } } }
-  float sr=length(vec2(x,z)-uSpl.xy); cover=max(cover,uSpl.w*.62*exp(-uSpl.z*.35)*smoothstep(.6+uSpl.z*.35,.0,sr)); roll=max(roll,uSpl.w*exp(-uSpl.z*2.2)*smoothstep(.8,.2,sr));
+  float sr=length(vec2(x,z)-uSpl.xy); if(uSpl.w>0.&&sr<6.){ vec2 q=vec2(x,z)-uSpl.xy; float R=.9+3.0*(1.-exp(-uSpl.z*.8)), nz=vnoise(q*1.7+3.)*.6+vnoise(q*5.+9.)*.4, r2=sr+(nz-.5)*.9; float ring=exp(-pow((r2-R)/(.28+.10*uSpl.z),2.)), in1=smoothstep(R,R*.2,r2)*exp(-uSpl.z*.55); cover=max(cover,uSpl.w*sat(ring*1.1+in1*.9)*exp(-uSpl.z*.20)*(.75+.6*nz)); } roll=max(roll,uSpl.w*exp(-uSpl.z*2.2)*smoothstep(.8,.2,sr));
   float water=smoothstep(-.02,.05,z>Z0+3.? 1. : max(edge,z-Z0-1.3*(vnoise(vec2(x*.17,.71))-.5)-.35*sin(x*.31+uT*.13)));
   // --- wave slopes with lost variance as roughness
   vec4 A=texture(tA,vec2(x,z)*RATE1+.13), B=texture(tB,rot2(.6)*vec2(x,z)*RATE2); vec2 sb=B.yz*rot2(.6); float at=seaAtt(z), shal=smoothstep(Z0-2.,Z0+9.,z);
@@ -148,8 +148,9 @@ float sat(float x){return clamp(x,0.,1.);}
 ${COMMON}
 uniform vec4 uD; uniform float uVx,uVy,uH;
 void main(){ float air=2.*uVy/9.81; bool entry=aB.w>.34; float t0=entry?air-.1+aB.x*.34:-.05+aB.x*.3; float t=uD.z-t0; vec3 o=vec3(uD.x+uVx*(entry?air:0.),0.,uD.y);
-  float a=aB.y*6.2832,sp=.35+1.7*aB.z; vec3 v=vec3(cos(a)*sp+uVx*(entry?.16:.22),(entry?4.1:2.7)*(.2+position.w*1.5)*(1.25-.8*aB.z),sin(a)*sp);
-  float k=.7; float e=(1.-exp(-k*t))/k; vec3 p=o+position.xyz*.22+v*e+vec3(0,-9.81*(t-e)/k,0); vA=step(0.,t)*smoothstep(-.02,.05,p.y)*uSpl.w*smoothstep(1.7,.6,t); vG=aB.z;
-  gl_Position=project(p); gl_PointSize=vA<.01?0.:clamp((.03+.09*aB.z*aB.x+.09*t)*F/p.z*uH*(aB.x<.4&&entry?1.9:.6),1.2,18.); }`;
+  // water leaves as a few ragged sheets, not as an even fountain; one in seven is a soft puff of mist
+  bool mist=fract(aB.x*53.7)<.15; float jet=floor(aB.y*9.), jh=fract(sin(jet*91.7+uD.x*3.)*437.5), a=(jet+.5+(fract(aB.y*9.)-.5)*(.5+.9*aB.z))/9.*6.2832, sp=.25+1.9*aB.z*(.6+.6*jh); vec3 v=vec3(cos(a)*sp+uVx*(entry?.20:.22),(entry?3.6:2.4)*(.12+position.w*1.35)*(1.2-.75*aB.z)*(.45+.95*jh),sin(a)*sp); if(mist) v*=vec3(.8,.55,.8);
+  float k=mist?2.6:.9; float e=(1.-exp(-k*t))/k; vec3 p=o+position.xyz*.22+v*e+vec3(0,-9.81*(t-e)/k,0); vA=step(0.,t)*smoothstep(-.02,.05,p.y)*uSpl.w*smoothstep(mist?1.3:1.7,.3,t); vG=aB.z; float px=(mist?.12+1.0*t:.016+.030*aB.x*aB.x)*F/p.z*uH; float big=max(px,1.4); vA*=mist?.075*smoothstep(0.,.18,t):min(1.,px/big*px/big*1.6); 
+  gl_Position=project(p); gl_PointSize=vA<.01?0.:min(big+.6,40.); }`;
 export const SPRAY_F = COMMON + /* glsl */`
-in float vA,vG; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; fragColor=vec4(vec3(.42,.27,.24)+uSunI*vec3(.7,.32,.13)*(.35+.6*vG),1.)*vA*(1.-r)*(1.-r)*.6; }`;
+in float vA,vG; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; fragColor=vec4(vec3(.33,.215,.21)+uSunI*vec3(.62,.27,.12)*(.25+.7*vG),1.)*vA*(1.-r)*(1.-r*.6)*.8; }`;

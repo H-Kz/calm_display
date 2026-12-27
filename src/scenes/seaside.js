@@ -53,7 +53,7 @@ export default {
     const scene = new THREE.Scene(), cam = new THREE.Camera(), mesh = new THREE.Mesh(pick(env.tier), mat); mesh.frustumCulled = false; scene.add(mesh);
     const HEAD = 'precision highp float; precision highp int; precision highp sampler2D; out vec4 fragColor;\n' + env.glsl;
     const dol = new THREE.Mesh(dolphin(), new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: DOL_V, fragmentShader: HEAD + DOL_F, uniforms: U, side: THREE.DoubleSide, name: 'dolphin' }));
-    const sp = new THREE.BufferGeometry(), NP = 520, a1 = new Float32Array(NP * 4), a2 = new Float32Array(NP * 4); for (let i = 0; i < NP * 4; i++) { a1[i] = i % 4 < 3 ? r() * 2 - 1 : r() * r(); a2[i] = r(); }
+    const sp = new THREE.BufferGeometry(), NP = 1500, a1 = new Float32Array(NP * 4), a2 = new Float32Array(NP * 4); for (let i = 0; i < NP * 4; i++) { a1[i] = i % 4 < 3 ? r() * 2 - 1 : r() * r(); a2[i] = r(); }
     sp.setAttribute('position', new THREE.BufferAttribute(a1, 4)); sp.setAttribute('aB', new THREE.BufferAttribute(a2, 4));
     const spray = new THREE.Points(sp, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SPRAY_V, fragmentShader: HEAD + SPRAY_F, uniforms: U, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, name: 'spray' }));
     for (const m of [dol, spray]) { m.frustumCulled = false; scene.add(m); } dol.renderOrder = 1; spray.renderOrder = 2;
