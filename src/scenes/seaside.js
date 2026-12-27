@@ -95,6 +95,12 @@ export default {
     ctx.restore();
     if (f.rare) { const tl = f.rare.t - LEAP, air = 2 * VY / 9.81, sc = 1.5 / 40, x0 = .27 + .08 * f.rare.seed, y0 = .672;
       if (tl > -.3 && tl < air + .3) { const y = VY * tl - 4.905 * tl * tl; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, y0 * h); ctx.clip(); ctx.translate((x0 + VX * tl * sc / 1.778) * w, (y0 - y * sc) * h); ctx.rotate(-Math.atan2(VY - 9.81 * tl, VX)); ctx.scale(h * .115, h * .115); paintDolphin(ctx); ctx.restore(); }
-      for (const [at, k] of [[0, .5], [air, 1]]) { const s = tl - at; if (s > 0 && s < 1.6) { ctx.fillStyle = `rgba(250,205,180,${.6 * (1 - s / 1.6)})`; for (let i = 0; i < 46; i++) { const u = Math.sin(i * 12.9) * .5, v = .3 + .7 * Math.abs(Math.sin(i * 78.2)), yy = 3 * k * v * s - 4.9 * s * s; if (yy < 0) continue; ctx.beginPath(); ctx.arc((x0 + (VX * at + u * 2.4 * s * k) * sc / 1.778) * w, (y0 - yy * sc) * h, h * .0022 * (1 + v), 0, 7); ctx.fill(); } } } }
+      const H = (i, k) => { const q = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return q - Math.floor(q); };
+      for (const [at, k, N] of [[-.04, .55, 60], [air, 1, 190]]) { const s = tl - at; if (s <= 0 || s > 1.7) continue; const X = x0 + VX * at * sc / 1.778, e = Math.min(1, s * 7) * Math.pow(1 - s / 1.7, 1.5); // uneven jets, each drop leaves at its own moment, thrown a little forwards
+        for (let j = 0; j < 5; j++) fx.glow(X + (H(j, 9 + k) - .5) * .016 * k * (.6 + s), y0 - .010 * k * H(j, 8) - .004, (.012 + .016 * H(j, 7)) * k * (.7 + s * .8), [255, 200, 165], .13 * e);
+        ctx.lineCap = 'round'; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, (y0 + .004) * h); ctx.clip();
+        for (let i = 0; i < N; i++) { const jet = i % 7, q = s - .34 * H(i, 2) * H(i, 6) - .10 * H(jet, 5); if (q <= 0) continue; const d = (H(jet, 3 + k) - .36) * 1.5 + (H(i, 3) - .5) * .8, vy = k * (1.1 + 4.9 * H(jet, 4 + k) * (.35 + .65 * Math.pow(H(i, 4), .6))) * (1 - .3 * Math.min(1, Math.abs(d))), vx = k * d * (1.2 + H(i, 5)), y = vy * q - 4.905 * q * q; if (y < 0) continue;
+          const px = (X + ((H(i, 1) - .5) * .5 * k + vx * q) * sc / 1.778) * w, py = (y0 - y * sc) * h, tr = .022 * sc * h, m = H(i, 8); ctx.strokeStyle = `rgba(255,214,190,${(.25 + .5 * m) * Math.min(1, (1.7 - s) * 1.6)})`; ctx.lineWidth = h * (.0010 + .0024 * m * m * m); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - vx * tr, py + (vy - 9.81 * q) * tr); ctx.stroke(); }
+        ctx.restore(); ctx.strokeStyle = `rgba(255,205,175,${.32 * e})`; ctx.lineWidth = h * .0016; ctx.beginPath(); ctx.ellipse(X * w, (y0 + .003) * h, (.008 + .022 * s) * k * w, (.0022 + .0036 * s) * k * h, 0, .3, 5.6); ctx.stroke(); } }
   } },
 };

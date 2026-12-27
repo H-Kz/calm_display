@@ -1,6 +1,8 @@
 // Hybrid: photographic (offline-rendered CC0 firs) forest layers with live fog, seen through a simulated wet pane.
 import * as THREE from 'three';
 import { createGlass, GLASS_GLSL } from './rainforestglass/glass.js';
+import { soft } from './shared/soft.js';
+import { levelled } from './shared/levels.js';
 
 const BG = `uniform sampler2D tForest,tDepth,tBolt; uniform float uT,uLevel,uFlash,uBolt; uniform vec4 uBoltP;
 void main(){ vec2 uv=vUv; float d0=texture(tDepth,uv).r; float sw=(1.-d0)*(1.-d0); uv.x+=sw*.0022*sin(uT*.55+uv.x*9.+uv.y*3.)*uv.y+sw*.0011*sin(uT*1.3+uv.x*31.);
@@ -46,8 +48,9 @@ const boltPaint = (rng, w, h) => ctx => {
 export default {
   id: 'rainforestglass', name: '雨の森', kind: 'hybrid',
   why: '森と霧は写真のような絵の層を重ね、ガラスの雨粒は1粒ずつ計算して背景を屈折させる方が、全部を3Dにするより本物に近いため。',
+  wrap: 7200, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '雨量', icon: 'rain', def: .55 }, thunder: true, rares: [],
-  assets: ['rainforestglass/forest.webp', 'rainforestglass/depth.webp'],
+  assets: ['rainforestglass/forest.webp', 'rainforestglass/depth.webp', 'rainforestglass/lo.webp', 'rainforestglass/hi.webp'],
   credits: [{ what: 'Fir Tree 01 (rendered to the forest layers)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/fir_tree_01' }],
   post: { exposure: 1.12, bloom: .22, bloomThreshold: 1, vignette: .3 },
   async create(env) {
@@ -76,17 +79,17 @@ export default {
     };
   },
   audio(a) {
-    const room = a.reverb({ dur: 3.8, tone: .12, wet: .9 }), glass = a.filter('lowpass', 2600, .4);
-    const rain = a.rain({ gain: .2, freq: 3200 }), far = a.noise('brown', { gain: .16, type: 'lowpass', freq: 420 }), wind = a.wind({ gain: .1, freq: 260 }); a.drift(rain, .045, 1.4); a.drift(far, .05, .9);
+    const to = soft(a), room = a.reverb({ dur: 3.8, tone: .12, wet: .9 }), glass = a.filter('lowpass', 2600, .4, to);
+    const rain = a.rain({ gain: .2, freq: 3200, to }), far = a.noise('brown', { to, gain: .16, type: 'lowpass', freq: 420 }), wind = a.wind({ gain: .1, freq: 260, to }); a.drift(rain, .045, 1.4); a.drift(far, .05, .9);
     let lv = .5; a.every(.07, .5, w => { if (a.rng() > .35 + .65 * lv) return; const f = 900 + 1500 * a.rng(); a.burst({ type: 'bandpass', freq: f, q: 3 + 4 * a.rng(), dur: .06, decay: .010 + .012 * a.rng(), gain: .03 + .07 * a.rng() ** 3, pan: a.rng() * 1.6 - .8, to: glass, when: w }); }); // drops on the pane
     a.every(5, 13, w => a.tone({ freq: 620 + 500 * a.rng(), glide: .7, dur: .12, gain: .010, attack: .003, pan: a.rng() - .5, when: w, to: room })); // gutter drip
     return { level(v) { lv = v; rain.set(.07 + .25 * v); rain.setFreq(2300 + 2600 * v); far.set(.08 + .16 * v); wind.set(.07 + .08 * v); },
-      rare(kind, seed) { if (kind !== 'thunder') return; const t = a.ctx.currentTime + 1.7 + 1.6 * seed, r = a.rng(seed), low = a.filter('lowpass', 190, .5); // soft, late, rolling
+      rare(kind, seed) { if (kind !== 'thunder') return; const t = a.ctx.currentTime + 1.7 + 1.6 * seed, r = a.rng(seed), low = a.filter('lowpass', 190, .5, to); // soft, late, rolling
         a.burst({ kind: 'brown', type: 'lowpass', freq: 130, q: .5, attack: .5, dur: 6, decay: 1.5, gain: .42, pan: seed - .5, when: t, to: low }); for (let i = 0; i < 6; i++) a.burst({ kind: 'brown', type: 'lowpass', freq: 90 + 90 * r(), q: .7, attack: .25 + .3 * r(), dur: 3.4, decay: .5 + .5 * r(), gain: .10 + .16 * r(), pan: r() * 1.2 - .6, when: t + .4 + i * .7 + r() * .5, to: low }); } };
   },
   fallback: { draw(fx, f) {
-    fx.mist(.45, .34, [150, 170, 178], .10 + .12 * f.level); fx.mist(.68, .3, [120, 140, 146], .08 + .08 * f.level); fx.rain(40 + 190 * f.level, .13);
-    const { ctx, w, h } = fx, t = f.t, n = 3 + Math.round(9 * f.level); // running drops with a bright lower edge
+    levelled(fx, 'rainforestglass', f.level, .55); fx.mist(.45, .34, [150, 170, 178], .05 + .10 * f.level); fx.mist(.68, .3, [120, 140, 146], .03 + .10 * f.level); fx.rain(15 + 330 * f.level, .06 + .13 * f.level);
+    const { ctx, w, h } = fx, t = f.t, n = 1 + Math.round(15 * f.level); // running drops with a bright lower edge
     for (let i = 0; i < n; i++) { const s = i * 7.31 + 1, per = 9 + (s * 3.7) % 8, k = t / per + (s * .37) % 1, c = Math.floor(k), p = k - c, x = ((s * 12.9898 + c * 4.1414) * 43.7) % 1, y = -.05 + 1.15 * (p + .035 * Math.sin(p * 23 + s) + .02 * Math.sin(p * 51)), r = (.006 + .004 * ((s * 1.7) % 1)) * h, X = (x + .004 * Math.sin(p * 9 + s)) * w, Y = y * h;
       const g = ctx.createLinearGradient(0, Y - h * .16, 0, Y); g.addColorStop(0, 'rgba(40,52,56,0)'); g.addColorStop(1, 'rgba(40,52,56,.12)'); ctx.fillStyle = g; ctx.fillRect(X - r * .4, Y - h * .16, r * .8, h * .16);
       const d = ctx.createLinearGradient(0, Y - r * 1.4, 0, Y + r); d.addColorStop(0, 'rgba(24,32,36,.85)'); d.addColorStop(.55, 'rgba(92,108,114,.8)'); d.addColorStop(1, 'rgba(186,202,208,.9)'); ctx.fillStyle = d; ctx.beginPath(); ctx.ellipse(X, Y, r, r * 1.3, 0, 0, 7); ctx.fill(); }

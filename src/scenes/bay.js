@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CAM, SKY, WHEEL } from './bay/common.js';
 import { createWheel, project, TX } from './bay/wheel.js';
+import { levelled, shimmer } from './shared/levels.js';
 
 const TH = CAM.th.toFixed(6), TXs = TX.toFixed(6);
 // boats: x, z, heading, kind (0 small boat, 1 ferry); ship: x, alpha, heading
@@ -51,8 +52,9 @@ const shipAt = r => { const d = r.seed < .5 ? 1 : -1; return [(d > 0 ? -92 : 68)
 export default {
   id: 'bay', name: 'ベイエリア夜景', kind: 'hybrid',
   why: '橋と街は光まで事前に計算した絵が写真に最も近く、観覧車・船・水面は動きが命なので、同じ遠近の3Dとシェーダーでその場で描くため。',
+  wrap: 7200, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '明かり・反射', icon: 'lights', def: .5 }, rares: [{ kind: 'cruise', dur: 10, weight: 1 }],
-  assets: ['bay/static.webp', 'bay/lights.webp', 'bay/mask.webp'], credits: [],
+  assets: ['bay/static.webp', 'bay/lights.webp', 'bay/mask.webp', 'bay/lo.webp', 'bay/hi.webp'], credits: [{ what: '橋と街の絵、観覧車、船', source: '自作 (Calm Mode のために計算で作成。外部素材なし)', license: 'Original (自作)', url: '' }],
   post: { exposure: 1.36, bloom: .72, bloomThreshold: .8, vignette: .24, samples: 4 },
   async create(env) {
     const o = { repeat: false, mips: true }, [S, W, M] = await Promise.all([env.texture('bay/static.webp', o), env.texture('bay/lights.webp', o), env.texture('bay/mask.webp', { ...o, srgb: false })]);
@@ -80,7 +82,7 @@ export default {
       rare() { const t = a.ctx.currentTime + 2.6; for (const [f, g] of [[87.3, .105], [130.8, .052], [174.6, .024], [261.6, .008]]) a.tone({ freq: f, type: 'sine', attack: .9, dur: 4.6, decay: 1.1, gain: g, when: t, pan: .05 }); } };
   },
   fallback: { draw(fx, f) {
-    fx.shimmer(0, .64, 1, .36, .0012 + .0014 * f.level);
+    shimmer(fx, levelled(fx, 'bay', f.level, .5), f.t, 0, .64, 1, .36, .0012 + .0014 * f.level);
     const t = f.t, c = fx.ctx, { w, h } = fx, W = WHEEL, cy = Math.cos(W.yaw), sy = Math.sin(W.yaw), P = (x, y, z) => { const q = project(W.x + cy * x + sy * z, W.y + y, W.z - sy * x + cy * z); return [q[0], 1 - q[1]]; }, A = -(t % 1200) * Math.PI / 120, L = .6 + .75 * f.level;
     for (let i = 0; i < 60; i++) { const a = A + i / 60 * Math.PI * 2, q = P(W.r * Math.cos(a), W.r * Math.sin(a), 0); fx.glow(q[0], q[1], .0052, [255, 214, 160], Math.min(1, .8 * L)); if (i % 2) { const k = P((W.r + .2) * Math.cos(a), W.r * Math.sin(a) - 1.6, 0); c.fillStyle = 'rgb(236,196,140)'; c.fillRect(k[0] * w - .0016 * w, k[1] * h - .002 * h, .0032 * w, .005 * h); } }
     for (const [x, z, , k] of fleet(t)) { const q = project(x, 5, z), b = project(x, 0, z); if (q[0] < -.02 || q[0] > 1.02 || z > 800 && x > 105) continue; fx.glow(q[0], 1 - q[1], k ? .012 : .007, [255, 226, 180], .9); fx.glow(b[0], 1 - b[1] + .012, k ? .02 : .012, [255, 210, 150], .25 * L); }

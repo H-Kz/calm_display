@@ -48,6 +48,7 @@ const CAR = r => { const right = r() < .5, far = r() < .5; return { right, x: 0,
 export default {
   id: 'cafe', name: '夜カフェの窓辺', kind: 'hybrid',
   why: '手前の木のカウンターとカップは事前に光を正確に計算した絵の方が写真に近く、外のぼけた光・雨粒・湯気だけをその場で動かすのが最も自然なため。',
+  wrap: 7200, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '明かり・湯気', icon: 'lights', def: .55 }, rares: [{ kind: 'umbrella', dur: 10, weight: 1 }],
   assets: ['cafe/lamp.webp', 'cafe/street.webp', 'cafe/mask.webp', 'cafe/mirror.webp'],
   credits: [{ what: 'Dark Wood texture (counter, rendered)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/dark_wood' }],

@@ -1,5 +1,6 @@
 // Giza-like pyramids at dusk. Land = our own offline ray-march (exact planes, dunes, penumbra) stored as sun light / sky light / distance, relit here.
 import { critters } from './savanna/critter.js';
+import { soft } from './shared/soft.js';
 const HZ = .36, SX = .205, SY = .475;
 const RIP = `float crest(float x){ float a=mix(.111,.185,sat(x/.21)); a=mix(a,.2215,smoothstep(.19,.33,x)); a=mix(a,.2365,smoothstep(.31,.45,x)); a=mix(a,.2465,smoothstep(.44,.66,x)); a=mix(a,.2735,smoothstep(.62,.82,x)); return a; }
 // wind ripples on the near slope: a wave train whose phase carries the dislocations of a complex noise, which is what makes real ripples fork
@@ -51,7 +52,7 @@ const track = (i, R) => { const x = .455 + .148 * R.p + .05 * (R.seed - .5) - i 
 export default {
   id: 'egypt', name: 'エジプト砂漠', kind: 'hybrid', why: 'ピラミッドと砂丘は立体の光と影が命なので3D計算で正確に描いて焼き込み、毎秒の描画では光・砂・空気だけを動かして車載でも軽くした。',
   slider: { name: '風と砂ぼこり', icon: 'wind', def: .4 }, assets: ['egypt/sun.webp', 'egypt/sky.webp', 'egypt/dep.webp', 'egypt/camel.webp'],
-  credits: [{ what: 'ラクダのシルエット', source: 'PhyloPic', license: 'CC0', url: 'https://www.phylopic.org/' }],
+  credits: [{ what: 'ラクダのシルエット (Camelus dromedarius, Katy Lawler)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/93c5e5b0-6606-4e10-97e8-699156c57042' }],
   post: { exposure: 1, bloom: .32, bloomThreshold: 1.05, vignette: .28 },
   async create(env) {
     const [sun, sky, dep, cam] = await Promise.all([env.texture('egypt/sun.webp'), env.texture('egypt/sky.webp'), env.texture('egypt/dep.webp', { srgb: false }), env.texture('egypt/camel.webp', { srgb: false })]);
@@ -77,9 +78,9 @@ export default {
     };
   },
   audio(a) {
-    const low = a.wind({ gain: .34, freq: 240 }), hi = a.noise('white', { gain: .012, type: 'bandpass', freq: 5200, q: .6 }), mid = a.noise('pink', { gain: .07, type: 'bandpass', freq: 900, q: .8 });
+    const to = soft(a), low = a.wind({ gain: .34, freq: 240, to }), hi = a.noise('white', { gain: .012, type: 'bandpass', freq: 5200, q: .6 }), mid = a.noise('pink', { to, gain: .07, type: 'bandpass', freq: 900, q: .8 });
     a.drift(low, .12, 1); a.drift(hi, .007, 2); a.drift(mid, .04, 1.3);
-    a.every(7, 16, w => a.burst({ type: 'bandpass', freq: 480 + a.rng() * 300, q: 1.6, dur: 6, attack: 2.4, decay: 1.6, gain: .06, pan: a.rng() * 1.4 - .7, when: w }));
+    a.every(7, 16, w => a.burst({ to, type: 'bandpass', freq: 480 + a.rng() * 300, q: 1.6, dur: 6, attack: 2.4, decay: 1.6, gain: .06, pan: a.rng() * 1.4 - .7, when: w }));
     return { level(v) { low.set(.30 + .40 * v); hi.set(.004 + .024 * v); mid.set(.05 + .11 * v); }, rare() { for (let i = 0; i < 9; i++) a.tone({ freq: 1480 + 210 * (i % 3), dur: 1.1, gain: .006, attack: .006, pan: .1 + .06 * i, when: a.ctx.currentTime + 1 + i * .98 + a.rng() * .12 }); } };
   },
   rares: [{ kind: 'caravan', dur: 10, weight: 1 }],

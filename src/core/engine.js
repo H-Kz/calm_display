@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Post } from './post.js';
 import { createEnv, disposeAny, sleep } from './env.js';
-import { RareClock } from './rare.js';
+import { RareClock, WRAP_FADE } from './rare.js';
 import { AudioEngine, renderOffline } from './audio.js';
 import { FallbackRenderer } from './fallback.js';
 import { posterBitmap, hasAsset, assetBlob } from './assets.js';
@@ -87,10 +87,12 @@ class Engine {
   hold() { // freeze what is on screen into a snapshot
     if (this.lost) return;
     if (this.mode === 'canvas') { this.snap.getContext('2d').drawImage(this.canvas, 0, 0); return; }
-    const v = this.view; if (v.mode !== 2) { this.post.snapshot(v.post, v.mode, this.viewTex(), smooth(this.mix)); this.view = { mode: 1, hold: true, post: {} }; if (v.own) v.tex.dispose(); } this.mix = 1; this.renderer.setRenderTarget(null);
+    const v = this.view; if (v.mode !== 2) { this.post.snapshot(v.post, v.mode, this.viewTex(), this.blend()); this.view = { mode: 1, hold: true, post: {} }; if (v.own) v.tex.dispose(); } this.mix = 1; this.renderer.setRenderTarget(null);
   }
   viewTex() { return this.view.hold ? this.post.snaps[this.post.snapIx].texture : this.view.tex; }
-  transition(view, dur) { if (this.mode === 'webgl') { const v = this.view; this.post.snapshot(v.post, v.mode, this.viewTex(), smooth(this.mix)); this.renderer.setRenderTarget(null); } const old = this.view; this.view = view; this.mix = 0; this.mixDur = dur; if (old.own) old.tex.dispose(); this.dirty = true; }
+  // a time wrap starts dissolving at once, so motion does not seem to stop; scene changes ease in
+  blend() { return this.wrapping ? Math.sin(Math.min(1, this.mix) * Math.PI / 2) : smooth(this.mix); }
+  transition(view, dur, wrapping = false) { if (this.mode === 'webgl') { const v = this.view; this.post.snapshot(v.post, v.mode, this.viewTex(), this.blend()); this.renderer.setRenderTarget(null); } this.wrapping = wrapping; const old = this.view; this.view = view; this.mix = 0; this.mixDur = dur; if (old.own) old.tex.dispose(); this.dirty = true; }
   teardown() {
     this.audio.stop(); this.clock.reset(null); this.f.rare = this.f.thunder = null;
     if (this.pending) { this.pending.scope.abort(); this.pending = null; } // load() still owns it and releases it after its last use
@@ -133,7 +135,7 @@ class Engine {
       console.error('SCENE FAILED ' + def.id + ' -> poster fallback:', e?.stack || e); this.failed[def.id] = String(e?.message || e);
       this.teardown(); this.release(rec); this.emit('error', def.id, e); return this.startFallback(def, token);
     }
-    this.clock.reset(def); if (this.manual) this.clock.nextRare = this.clock.nextThunder = Infinity;
+    this.clock.reset(def, def.wrap || Infinity); if (this.manual) this.clock.nextRare = this.clock.nextThunder = Infinity;
     this.transition({ mode: 0, tex: null, post: def.post || {} }, LIVE_FADE); this.slow = null; this.readyAt = performance.now(); if (this.manual) this.mix = 1;
     this.audio.scene = def; this.audio.start(def); this.setPhase('live'); this.emit('ready', def.id);
   }
@@ -158,8 +160,15 @@ class Engine {
   // ---------- frame ----------
   fillF(dt) { const f = this.f; f.dt = dt; f.t = this.t; f.level = this.level; f.rare = this.clock.rare; f.thunder = this.clock.thunder; f.tier = this.tier; f.reduced = this.boot.reduced ?? this.mq.matches; return f; }
   clearHdr() { const r = this.renderer, h = this.post.hdr; r.setRenderTarget(h); r.setClearColor(0, 1); r.clear(); return h; }
+  // def.wrap: the scene's time functions restart every `wrap` seconds. Freeze the last frame and dissolve it into the restarted scene.
+  wrapStep(from) {
+    const a = this.active, W = a && !a.fallback && a.def.wrap, c = this.clock; if (!W) { c.wrapIn = c.sinceWrap = Infinity; return; }
+    const n = Math.floor(this.t / W); c.wrapIn = (n + 1) * W - this.t; c.sinceWrap = n > 0 ? this.t - n * W : Infinity;
+    if (n === Math.floor(from / W)) return; if (this.manual) a.inst.render(this.f, this.clearHdr()); // tools step without drawing: f still is the last frame
+    this.transition(this.view, WRAP_FADE, true);
+  }
   advance(real) { // one time step, no drawing
-    const dt = Math.min(.05, real); this.t += dt; const target = this.getLevel(this.current); this.level += (target - this.level) * (1 - Math.exp(-dt / .35)); if (Math.abs(target - this.level) < 1e-4) this.level = target;
+    const dt = Math.min(.05, real), from = this.t; this.t += dt; this.wrapStep(from); const target = this.getLevel(this.current); this.level += (target - this.level) * (1 - Math.exp(-dt / .35)); if (Math.abs(target - this.level) < 1e-4) this.level = target;
     const ev = this.clock.step(Math.min(.25, real)); if (ev?.rare) this.audio.kit?.rare(ev.rare.kind, ev.rare.seed); if (ev?.thunder) this.audio.kit?.rare('thunder', ev.thunder.seed);
     this.mix = Math.min(1, this.mix + real / this.mixDur); this.fillF(dt); if (this.active && !this.active.fallback) this.active.inst.update(this.f);
   }
@@ -170,7 +179,7 @@ class Engine {
     if (a?.fallback) { this.fb.draw(a.def, this.f); this.fbTex.needsUpdate = true; }
     else if (a) a.inst.render(this.f, this.clearHdr());
     else if (this.mix >= 1 && !this.dirty) return; // holding a still picture while the next scene bakes
-    this.dirty = this.mix < 1; const v = this.view; this.post.final(v.post, v.mode, this.viewTex(), smooth(this.mix), null, this.manual ? 0 : this.frames % 61);
+    this.dirty = this.mix < 1; const v = this.view; this.post.final(v.post, v.mode, this.viewTex(), this.blend(), null, this.manual ? 0 : this.frames % 61);
   }
   safeFrame(dt) {
     try { this.advance(dt); this.draw(); } catch (e) {

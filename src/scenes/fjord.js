@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { tileNoise, SKY_GLSL } from './fjord/common.js';
+import { levelled, shimmer } from './shared/levels.js';
 
 const HZ = .42, TW = 1.1547, CAM = 9;
 const VIEW = `const float HZ=${HZ}, TW=${TW}, CAM=${CAM}.; const vec3 SUN=normalize(vec3(-.80,.33,-.42));\n`;
@@ -33,7 +34,7 @@ void main(){ vec4 g; g=texture(tG,vUv); float cov=g.g; vec3 c=vec3(0); if(cov>.0
 
 export default {
   id: 'fjord', name: 'フィヨルド', kind: 'hybrid', why: '実際の標高データから山と水面の映り込みを一度だけ立体計算し、霧と水だけを毎フレーム動かすと写真に近くなるため。',
-  slider: { name: '霧の濃さ', icon: 'mist', def: .5 }, assets: ['land', 'land_g', 'land_d', 'mirror', 'mirror_g', 'boat', 'sky'].map(n => `fjord/${n}.webp`),
+  slider: { name: '霧の濃さ', icon: 'mist', def: .5 }, assets: ['land', 'land_g', 'land_d', 'mirror', 'mirror_g', 'boat', 'sky', 'lo', 'hi'].map(n => `fjord/${n}.webp`),
   credits: [{ what: '標高データ (3D Elevation Program)', source: 'U.S. Geological Survey', license: 'Public Domain', url: 'https://www.usgs.gov/3d-elevation-program' }, { what: '空 (belfast_sunset_puresky)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/belfast_sunset_puresky' }],
   post: { exposure: 1.15, bloom: .22, bloomThreshold: 1.1, vignette: .22, samples: 0 },
   async create(env) {
@@ -62,9 +63,9 @@ export default {
   },
   rares: [{ kind: 'boat', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {
-    fx.shimmer(0, .6, 1, .4, .0014); const v = f.level - .5, t = f.t;
-    if (v > 0) { fx.mist(.53, .16, [150, 160, 190], v * 1.1); fx.mist(.42 + .01 * Math.sin(t * .05), .2, [165, 168, 195], v * .8); } else fx.light([255, 226, 200], -v * .14);
-    fx.mist(.56 + .008 * Math.sin(t * .07), .07, [165, 172, 198], .12 + .1 * Math.sin(t * .04) ** 2);
+    const v = f.level, t = f.t; shimmer(fx, levelled(fx, 'fjord', v, .5), t, 0, .6, 1, .4, .0014);
+    if (v > .5) fx.mist(.45 + .01 * Math.sin(t * .05), .2, [165, 168, 195], (v - .5) * .5);
+    fx.mist(.56 + .008 * Math.sin(t * .07), .07, [165, 172, 198], .02 + .16 * v + .1 * v * Math.sin(t * .04) ** 2);
     if (f.rare) { const p = f.rare.p, a = Math.min(1, p * 10, (1 - p) * 4.5), x = -.07 + .51 * p; fx.sprite(boat, x, .735, .085, a); }
   } },
 };

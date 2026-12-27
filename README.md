@@ -25,7 +25,7 @@ node tools/perf.mjs campfire    # GPU時間を測定
 |---|---|---|
 | 焚き火 | 全面3D | 炎、光、影はたがいに影響し合うため、2Dの絵では本物らしくなりません。薪や石は立体モデルから光の計算をすませておき、炎は流体の計算で毎フレーム動かします。 |
 | 雨の森 | ハイブリッド | 森と霧は写真のような絵の層を重ね、ガラスの雨粒は1粒ずつ計算して背景を屈折させる方が、全部を3Dにするより本物に近いため。 |
-| 海辺の夕景 | 全面3D | 空と砂は実写素材が最も本物らしく、海面の波と太陽の照り返しは計算で作るほうが自然なため、写真とWebGLを組み合わせた。 |
+| 海辺の夕景 | 全面3D | 波の起伏、砕ける波、太陽の映り込みは立体と光の計算でこそ本物らしく動くため。空は実写素材を使う。 |
 | オーロラ | 全面3D | オーロラは空に立つ薄い光の幕です。3D空間の幕として計算すると、ひだの重なりや縦の光の筋が自然に出ます。 |
 | 雪の静寂 | ハイブリッド | 木と雪原は事前に精密に計算した絵が最もきれいで、降る雪・雲・月明かり・キツネはその場で描くほうが自然なため。 |
 | 清流と滝 | ハイブリッド | 実在の渓流の写真素材(CC0)が最も本物らしいため、写真を土台に、水の流れ・波紋・屈折・光の網だけをWebGLで動かす。 |
@@ -65,14 +65,25 @@ Three.js — MIT License, Copyright three.js authors.
 | 雪の静寂 | モミの木 Fir Sapling Medium / Fir Tree 01 | [Poly Haven](https://polyhaven.com/a/fir_sapling_medium) | CC0 |
 | 雪の静寂 | 雪面 Snow 02 | [Poly Haven](https://polyhaven.com/a/snow_02) | CC0 |
 | 清流と滝 | 渓流の360度写真 Monbachtal Riverbank (Andreas Mischok) | [Poly Haven](https://polyhaven.com/a/monbachtal_riverbank) | CC0 |
+| 都会の夜景 | 街の絵、車、電車 | 自作 (Calm Mode のために計算で作成。外部素材なし) | Original (自作) |
 | 夜カフェの窓辺 | Dark Wood texture (counter, rendered) | [Poly Haven](https://polyhaven.com/a/dark_wood) | CC0 |
-| 水族館 | 岩の3Dモデル Boulder 01, Coast Rocks 05, Namaqualand Boulder 02/04、砂地 Coral Ground 02 | [Poly Haven](https://polyhaven.com) | CC0 |
+| ベイエリア夜景 | 橋と街の絵、観覧車、船 | 自作 (Calm Mode のために計算で作成。外部素材なし) | Original (自作) |
+| 水族館 | 岩の3Dモデル Boulder 01 | [Poly Haven](https://polyhaven.com/a/boulder_01) | CC0 |
+| 水族館 | 岩の3Dモデル Coast Rocks 05 | [Poly Haven](https://polyhaven.com/a/coast_rocks_05) | CC0 |
+| 水族館 | 岩の3Dモデル Namaqualand Boulder 02 | [Poly Haven](https://polyhaven.com/a/namaqualand_boulder_02) | CC0 |
+| 水族館 | 岩の3Dモデル Namaqualand Boulder 04 | [Poly Haven](https://polyhaven.com/a/namaqualand_boulder_04) | CC0 |
+| 水族館 | 砂地 Coral Ground 02 | [Poly Haven](https://polyhaven.com/a/coral_ground_02) | CC0 |
 | 宇宙から見た地球 | 地球の昼の地図 (Blue Marble Next Generation, 2004年5月) | [NASA Visible Earth / Earth Observatory](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/may/world.topo.bathy.200405.3x21600x10800.jpg) | Public domain (NASA) |
 | 宇宙から見た地球 | 夜の都市光 (Black Marble 2016) | [NASA Earth Observatory](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg) | Public domain (NASA) |
 | 宇宙から見た地球 | 雲 (Suomi NPP VIIRS 2023-04-27/28 の画像から雲だけを抽出) | [NASA EOSDIS GIBS](https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi (layer VIIRS_SNPP_CorrectedReflectance_TrueColor)) | Public domain (NASA) |
 | 宇宙から見た地球 | 宇宙飛行士 | 自作モデルを事前レンダリング | Original |
 | サバンナの夕日 | 草原の写真 (Plains Sunset HDRI, Greg Zaal) | [Poly Haven](https://polyhaven.com/a/plains_sunset) | CC0 |
-| サバンナの夕日 | キリンとゾウのシルエット | [PhyloPic](https://www.phylopic.org/) | CC0 |
+| サバンナの夕日 | キリンのシルエット (Giraffa tippelskirchi, Matthew Speight) | [PhyloPic](https://www.phylopic.org/images/7a0981e5-7614-4922-8e92-42098499cc8b) | CC0 1.0 |
+| サバンナの夕日 | キリンのシルエット (Giraffa, An Ignorant Atheist / Jody Taylor) | [PhyloPic](https://www.phylopic.org/images/bbce74cf-4df3-4b7d-8b1d-f5b24dd3264a) | CC0 1.0 |
+| サバンナの夕日 | キリンのシルエット (Giraffa, Steven Traver) | [PhyloPic](https://www.phylopic.org/images/a0b3548c-3757-48e5-8b3f-5c42d212a4a8) | CC0 1.0 |
+| サバンナの夕日 | ゾウのシルエット (Loxodonta africana africana, Steven Traver) | [PhyloPic](https://www.phylopic.org/images/62398ac0-f0c3-48f8-8455-53512a05fbc4) | CC0 1.0 |
+| サバンナの夕日 | ゾウのシルエット (Loxodonta africana, Margot Michaud) | [PhyloPic](https://www.phylopic.org/images/2a070808-0874-409d-81c0-d0c1995e54bb) | CC0 1.0 |
+| サバンナの夕日 | ゾウのシルエット (Loxodonta, An Ignorant Atheist / Jody Taylor) | [PhyloPic](https://www.phylopic.org/images/47a8b95c-4981-4873-a87a-c51e99f34f63) | CC0 1.0 |
 | フィヨルド | 標高データ (3D Elevation Program) | [U.S. Geological Survey](https://www.usgs.gov/3d-elevation-program) | Public Domain |
 | フィヨルド | 空 (belfast_sunset_puresky) | [Poly Haven](https://polyhaven.com/a/belfast_sunset_puresky) | CC0 |
 | サハラの夜 | 天の川と星の位置・明るさ (Deep Star Maps 2020: milkyway_2020_8k_gal, hiptyc_2020_8k_gal) | [NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC](https://svs.gsfc.nasa.gov/4851) | Public domain (NASA) |
@@ -112,10 +123,10 @@ Three.js — MIT License, Copyright three.js authors.
 | 棚田 | 空 (citrus_orchard_puresky) | [Poly Haven](https://polyhaven.com/a/citrus_orchard_puresky) | CC0 |
 | アイスランド黒砂浜 | 曇り空 (Kloofendal Overcast HDRI, Greg Zaal) | [Poly Haven](https://polyhaven.com/a/kloofendal_overcast) | CC0 |
 | アイスランド黒砂浜 | 岩肌の質感 (Rock Face 03 / Rock Boulder Dry) | [Poly Haven](https://polyhaven.com/a/rock_face_03) | CC0 |
-| エジプト砂漠 | ラクダのシルエット | [PhyloPic](https://www.phylopic.org/) | CC0 |
+| エジプト砂漠 | ラクダのシルエット (Camelus dromedarius, Katy Lawler) | [PhyloPic](https://www.phylopic.org/images/93c5e5b0-6606-4e10-97e8-699156c57042) | CC0 1.0 |
 | モンゴル草原 | 積雲の空 (Rosendal Plains 2 HDRI, Greg Zaal) | [Poly Haven](https://polyhaven.com/a/rosendal_plains_2) | CC0 |
 | モンゴル草原 | 草の質感 (Horn-Koppe Spring HDRI) | [Poly Haven](https://polyhaven.com/a/horn-koppe_spring) | CC0 |
-| モンゴル草原 | 馬のシルエット | [PhyloPic](https://www.phylopic.org/) | CC0 |
+| モンゴル草原 | 馬のシルエット (Equus ferus przewalskii, Andy Wilson) | [PhyloPic](https://www.phylopic.org/images/9f550f9e-b8df-43c4-9f00-396548507424) | CC0 1.0 |
 | 熱帯雨林 | Texture: bark_willow_02 | [Poly Haven](https://polyhaven.com/a/bark_willow_02) | CC0 |
 | 熱帯雨林 | Texture: chinese_cedar_bark | [Poly Haven](https://polyhaven.com/a/chinese_cedar_bark) | CC0 |
 | 熱帯雨林 | Texture: forest_leaves_02 | [Poly Haven](https://polyhaven.com/a/forest_leaves_02) | CC0 |

@@ -35,6 +35,7 @@ const CAM = { pos: [60, -80, 17.978], yaw: 1, pitch: 6.5, hfov: 62 };
 function keepVisible(d, vp) { let n = 0; const v = new THREE.Vector3(); for (let i = 0; i < d.length; i += 6) { v.set(d[i], d[i + 1], d[i + 2]).applyMatrix4(vp); const x = v.x * .5 + .5, y = .5 - v.y * .5; if (x > .64 && x < .80 && y > .82 && y < .93 && d[i + 3] < -50) continue; d.copyWithin(n * 6, i, i + 6); n++; } return n; }
 export default {
   id: 'sahara', name: 'サハラの夜', kind: '3d', why: '砂丘は立体の起伏と月明かりの影で見え方が決まるため、3Dの地形として光を計算し、流れる砂も3D空間で動かす。',
+  wrap: 3600, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '風と砂', icon: 'wind', def: .5 },
   assets: ['sahara/base.webp', 'sahara/mask.webp', 'sahara/sky.webp', 'sahara/stars.bin', 'sahara/sand.bin'],
   credits: [{ what: '天の川と星の位置・明るさ (Deep Star Maps 2020: milkyway_2020_8k_gal, hiptyc_2020_8k_gal)', source: 'NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC', license: 'Public domain (NASA)', url: 'https://svs.gsfc.nasa.gov/4851' },
@@ -49,10 +50,10 @@ export default {
     const vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), d = new Float32Array(sand), n = keepVisible(d, vp), r = env.rng('sand'), ib = new THREE.InstancedInterleavedBuffer(d, 6), g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setAttribute('aP', new THREE.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('aD', new THREE.InterleavedBufferAttribute(ib, 3, 3)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map(() => r()), 4)); g.instanceCount = env.tier === 'low' ? n * .6 | 0 : n;
     const sm = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SANDV, fragmentShader: SANDF, side: THREE.DoubleSide, uniforms: { uVP: { value: vp }, uEye: { value: eye }, uT: { value: 0 }, uLevel: { value: .5 }, uH: { value: 1080 } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-    const mesh = new THREE.Mesh(g, sm); mesh.frustumCulled = false; s2.add(mesh); let wt = 0;
+    const mesh = new THREE.Mesh(g, sm); mesh.frustumCulled = false; s2.add(mesh); let wt = 0, lap = 0;
     return {
       update(f) {
-        wt = (wt + f.dt * (f.reduced ? .4 : 1)) % 7200; S.uniforms.uT.value = f.t; L.uniforms.uT.value = f.t % 7200; L.uniforms.uLevel.value = f.level; sm.uniforms.uT.value = wt; sm.uniforms.uLevel.value = f.level; sm.uniforms.uH.value = f.h;
+        wt += f.dt * (f.reduced ? .4 : 1); if (Math.floor(f.t / 3600) !== lap) { lap = Math.floor(f.t / 3600); wt = 0; }  S.uniforms.uT.value = f.t; L.uniforms.uT.value = f.t % 3600; L.uniforms.uLevel.value = f.level; sm.uniforms.uT.value = wt; sm.uniforms.uLevel.value = f.level; sm.uniforms.uH.value = f.h;
         const u = stars.material.uniforms; u.uT.value = f.t % 3600; u.uPx.value = f.h / 1080;
         const R = f.rare, m = S.uniforms.uMet2.value; if (R) { const s = R.seed, x = .22 + .5 * s, y = .90 - .10 * ((s * 7.3) % 1), dir = s > .5 ? -1 : 1; S.uniforms.uMet.value.set(x, y, x + dir * (.24 + .08 * ((s * 3.1) % 1)), y - .22 - .07 * ((s * 5.7) % 1));
           const q = Math.min(1, R.t / 1.5), e = q * (1.15 - .15 * q), b = Math.min(1, R.t / .22) * Math.max(0, 1 - Math.pow(Math.max(0, (R.t - .95) / .6), 1.5)), train = Math.min(1, R.t / .6) * Math.max(0, 1 - Math.max(0, R.t - 1.1) / 2.2); m.set(Math.max(b, 1e-4), e, .16 + .40 * Math.sin(Math.PI * Math.min(1, q * 1.05)), train * (1 - R.p)); } else m.set(0, 0, 0, 0);

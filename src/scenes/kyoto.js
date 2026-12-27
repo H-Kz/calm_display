@@ -17,7 +17,7 @@ void main(){ vec2 g0=texture(tG,vUv).rg; float z=g0.r*g0.r*90., hgt=CP.z+rayDir(
   float sh=texture(tShaft,vUv).r; sh*=sh; float shaft=sh*(.35+1.5*beam)*(.75+.25*vnoise(vec3(vUv*vec2(5.,3.)-uT*.01,uT*.05)));
   float toSun=exp(-rr*1.15), up=smoothstep(.0,1.,vUv.y);
   vec3 fogC=mix(vec3(.33,.42,.35),vec3(.34,.455,.20),uSun)*(.72+.75*up)+uSun*vec3(.62,.64,.27)*toSun;
-  float mist=vnoise(vec3(vUv.x*3.2-uT*.012,vUv.y*7.,uT*.025))*vnoise(vec3(vUv.x*7.+uT*.01,vUv.y*13.,uT*.03+9.)); mist*=exp(-abs(hgt-.5)*1.1)*smoothstep(6.,26.,z);
+  float mist=vnoise(vec3(vUv.x*3.2-uT*.012,vUv.y*7.,uT*.025))*vnoise(vec3(vUv.x*7.+uT*.01,vUv.y*13.,uT*.0301923+9.)); mist*=exp(-abs(hgt-.5)*1.1)*smoothstep(6.,26.,z);
   vec3 amb=mix(vec3(1.30,1.36,1.36),vec3(.98,1.07,.95),uSun);
   vec3 c=K.rgb*.45*amb*1.30+S*vec3(1.,.90,.60)*uSun*4.2; float tr=K.a*(1.-.42*mist); c*=1.-.42*mist; c+=fogC*(1.-tr)*(1.+.25*mist);
   c+=shaft*vec3(1.,.95,.62)*uSun*.95;

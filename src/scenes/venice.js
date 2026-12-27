@@ -3,6 +3,7 @@
 // and breaks the true mirror image, bobbing boats, and the passing gondola with its rowing stroke and its own reflection.
 import * as THREE from 'three';
 import { assetBlob } from '../core/assets.js';
+import { soft } from './shared/soft.js';
 const FRAG = /* glsl */`
 uniform sampler2D tSky,tLA,tLB,tBSky,tBLamp,tRSky,tRLamp,tZ,tOcc,tHull,tRow; uniform float uT,uLevel,uCalm; uniform vec4 uPass; uniform vec4 uBob; // uPass: world x, alpha, frame, roll
 const vec3 CP=vec3(-.55,0.,2.7), CR=vec3(.998989,-.0449545,0.), CU=vec3(-.002779,-.0617566,.9980873), CB=vec3(-.0448685,-.9970784,-.0618191); const float TN=.55430905, YC=21.4;
@@ -56,7 +57,7 @@ export default {
     };
   },
   audio(a) {
-    const R = a.rng, far = a.reverb({ dur: 4.5, tone: .35, wet: .7 }), wall = a.reverb({ dur: 1.6, tone: .45, wet: .4 }); const lap = a.water({ gain: .26, freq: 620, rate: .62 }), bed = a.noise('brown', { gain: .16, type: 'lowpass', freq: 240, q: .2 }), air = a.wind({ gain: .10, freq: 280 }); a.drift(lap, .10, 1.6); a.drift(bed, .06, .8);
+    const R = a.rng, far = a.reverb({ dur: 4.5, tone: .35, wet: .7 }), wall = a.reverb({ dur: 1.6, tone: .45, wet: .4 }); const to = soft(a); const lap = a.water({ gain: .26, freq: 620, rate: .62, to }), bed = a.noise('brown', { to, gain: .16, type: 'lowpass', freq: 240, q: .2 }), air = a.wind({ gain: .10, freq: 280, to }); a.drift(lap, .10, 1.6); a.drift(bed, .06, .8);
     a.every(1.3, 4.2, w => { const p = R() * 1.7 - .85, f = 300 + R() * 330; for (let i = 0, n = 1 + R() * 3 | 0; i < n; i++) { a.tone({ freq: f * (1 + .3 * R()), glide: 1.5, dur: .13, gain: .016 + .012 * R(), attack: .012, pan: p, to: wall, when: w + i * (.13 + .12 * R()) }); a.burst({ type: 'lowpass', freq: 900, q: .4, dur: .28, attack: .06, decay: .1, gain: .04, pan: p, when: w + i * .16 }); } });     // water slapping stone and hulls
     a.every(11, 27, w => { const p = R() * 1.4 - .7, f = 190 + R() * 60; a.tone({ type: 'triangle', freq: f, glide: 1.22, dur: .42, gain: .008, attack: .12, pan: p, to: wall, when: w }); a.tone({ freq: 115, glide: .8, dur: .16, gain: .022, attack: .004, pan: p, to: wall, when: w + .5 }); });     // hull rubs the pole
     const bell = (w, f, g, p) => [[.5, .8, 5.5], [1, 1, 4.2], [1.19, .5, 3.2], [1.5, .3, 2.6], [2, .45, 2.2], [2.74, .14, 1.2]].forEach(([k, l, d]) => a.tone({ freq: f * k, dur: d, gain: g * l, attack: .012, pan: p, to: far, when: w }));

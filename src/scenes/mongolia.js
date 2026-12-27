@@ -1,6 +1,8 @@
 // Mongolian steppe. Sky = CC0 photograph (Poly Haven) panned as a full panorama; land and gers ray-marched offline with a depth plate, relit here by moving cloud shadows and wind.
 import * as THREE from 'three';
 import { critters } from './savanna/critter.js';
+import { soft } from './shared/soft.js';
+import { levelled } from './shared/levels.js';
 const HZ = .36, KX = 1.1547, KY = .6495, EYE = 5.7;
 const COMMON = `const float HZ=${HZ},KX=${KX},KY=${KY}; uniform float uT,uL; uniform sampler2D tSky,tLand,tDep,tTurf,tG;
 const vec3 AIR=vec3(.50,.625,.765);
@@ -60,11 +62,11 @@ const GERS = [[-.202, .040], [-.083, .032], [-.284, .030]];
 
 export default {
   id: 'mongolia', name: 'モンゴル草原', kind: 'hybrid', why: '積雲は実写の空がいちばん本物らしいので写真を使い、地形とゲルは立体計算で描いて焼き込み、距離情報を使って雲の影と風の波を実際の地面に沿って動かしている。',
-  slider: { name: '風', icon: 'wind', def: .5 }, assets: ['mongolia/sky.webp', 'mongolia/land.webp', 'mongolia/dep.webp', 'mongolia/turf.webp', 'mongolia/horse.webp', 'savanna/grass.webp'],
+  slider: { name: '風', icon: 'wind', def: .5 }, assets: ['mongolia/sky.webp', 'mongolia/land.webp', 'mongolia/dep.webp', 'mongolia/turf.webp', 'mongolia/horse.webp', 'savanna/grass.webp', 'mongolia/lo.webp', 'mongolia/hi.webp'],
   credits: [
     { what: '積雲の空 (Rosendal Plains 2 HDRI, Greg Zaal)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/rosendal_plains_2' },
     { what: '草の質感 (Horn-Koppe Spring HDRI)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/horn-koppe_spring' },
-    { what: '馬のシルエット', source: 'PhyloPic', license: 'CC0', url: 'https://www.phylopic.org/' },
+    { what: '馬のシルエット (Equus ferus przewalskii, Andy Wilson)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/9f550f9e-b8df-43c4-9f00-396548507424' },
   ],
   post: { exposure: 1, bloom: .10, bloomThreshold: 1.05, vignette: .2 },
   async create(env) {
@@ -95,15 +97,18 @@ export default {
     };
   },
   audio(a) {
-    const wind = a.wind({ gain: .34, freq: 330 }), grass = a.noise('pink', { gain: .10, type: 'bandpass', freq: 2300, q: .5 }); a.drift(wind, .14, 1.1); a.drift(grass, .06, 1.8);
+    const to = soft(a), wind = a.wind({ gain: .34, freq: 330, to }), grass = a.noise('pink', { to, gain: .10, type: 'bandpass', freq: 2300, q: .5 }); a.drift(wind, .14, 1.1); a.drift(grass, .06, 1.8);
     // skylark-like trills, far away
     a.every(9, 22, w => { const p = a.rng() * 1.6 - .8, f0 = 2700 + 700 * a.rng(), n = 6 + Math.floor(a.rng() * 8); for (let i = 0; i < n; i++) a.tone({ freq: f0 * (1 + .16 * a.rng()), glide: i % 2 ? 1.18 : .84, dur: .085, gain: .0042, attack: .02, pan: p, when: w + i * .105 }); });
     a.every(18, 46, w => { const p = a.rng() * 1.2 - .6, f0 = 420 + 90 * a.rng(); for (let i = 0; i < 5; i++) a.burst({ type: 'bandpass', freq: f0 * 2, q: 6, dur: .1, decay: .05, attack: .02, gain: .014, pan: p, when: w + i * .09 }); });
-    return { level(v) { wind.set(.27 + .38 * v); grass.set(.07 + .16 * v); }, rare() { const t0 = a.ctx.currentTime; for (let i = 0; i < 74; i++) { const q = i / 74, e = Math.sin(Math.PI * Math.min(1, q * 1.02)); a.burst({ type: 'lowpass', freq: 130 + 90 * a.rng(), q: .8, dur: .16, decay: .06, attack: .012, gain: .11 * e * (.6 + .6 * a.rng()), pan: .75 - 1.5 * q, when: t0 + .3 + q * 9 + (i % 3) * .035 }); } } };
+    return { level(v) { wind.set(.27 + .38 * v); grass.set(.07 + .16 * v); }, rare() { const t0 = a.ctx.currentTime; for (let i = 0; i < 74; i++) { const q = i / 74, e = Math.sin(Math.PI * Math.min(1, q * 1.02)); a.burst({ to, type: 'lowpass', freq: 130 + 90 * a.rng(), q: .8, dur: .16, decay: .06, attack: .012, gain: .11 * e * (.6 + .6 * a.rng()), pan: .75 - 1.5 * q, when: t0 + .3 + q * 9 + (i % 3) * .035 }); } } };
   },
   rares: [{ kind: 'horses', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {
-    const v = f.level, t = f.t; for (let i = 0; i < 2; i++) { const q = ((t * .012 + i * .5) % 1.4) - .2; fx.glow(q, .82 + .06 * i, .26, [20, 34, 40], .20); } fx.shimmer(0, .72, 1, .28, .0006 + .0022 * v); fx.dust(10, [240, 240, 220], .05 + .08 * v);
+    const v = f.level, t = f.t; for (let i = 0; i < 2; i++) { const q = ((t * .012 + i * .5) % 1.4) - .2; fx.glow(q, .82 + .06 * i, .26, [20, 34, 40], .20); } const P = levelled(fx, 'mongolia', v, .5), { ctx: c, w, h } = fx;
+    if (P) for (let i = 0, n = 44, y0 = .82; i < n; i++) { const q = i / n, y = y0 + (1 - y0) * q, k = Math.min(1, q * 5) * (1 - .75 * q), dx = k * w * (.0012 + .0062 * v) * (.6 * Math.sin(t * (1 + .9 * v) + q * 2) + .4 * Math.sin(t * 2.3 + q * 5) + .5 * v); c.drawImage(P, 0, y * P.height, P.width, (1 - y0) / n * P.height, dx - .006 * w, y * h, w * 1.012, (1 - y0) / n * h + .6); } // near grass leans and sways
+    c.save(); c.globalCompositeOperation = 'soft-light'; for (let i = 0; i < 9; i++) { const r = (i * .618034) % 1, z = (i * .7548777) % 1, y = .64 + .30 * z, W = (.07 + .13 * z) * (1 + r), x = ((r + t * (.012 + .075 * v) * (.5 + z)) % (1 + 2 * W)) - W, g = c.createRadialGradient(0, 0, 0, 0, 0, 1), col = i % 3 === 2 ? '30,60,20' : '250,255,205', a = .06 + .74 * v; g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(.5, `rgba(${col},${a * .5})`); g.addColorStop(1, `rgba(${col},0)`); c.save(); c.translate(x * w, y * h); c.rotate(-.06); c.scale(W * w, (.012 + .05 * z) * h); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore(); } c.restore(); // gusts run over the slope
+    c.save(); c.lineCap = 'round'; for (let i = 0, n = Math.round(46 * Math.max(0, v - .15)); i < n; i++) { const r = (i * .618034) % 1, z = (i * .7548777) % 1, x = (r + t * (.03 + .16 * v) * (.5 + z)) % 1.1 - .05, y = .62 + .36 * z + .012 * Math.sin(t * 1.7 + i * 2.1); c.strokeStyle = `rgba(240,240,205,${.30 * Math.min(1, x * 12 + .6)})`; c.lineWidth = h * (.0008 + .0012 * z); c.beginPath(); c.moveTo(x * w, y * h); c.lineTo((x - (.002 + .008 * v) * (.4 + z)) * w, (y - .0016 * Math.sin(i)) * h); c.stroke(); } c.restore(); // seeds in the wind
     if (f.rare) { const R = f.rare; for (let i = 0; i < NH; i++) { const q = herd(i, R), [x, y] = at(q.x, q.z); if (GERS.some(([g, w]) => Math.abs(q.x / q.z - g) < w)) continue; fx.glow(x + .02, 1 - y - .003, .012, [190, 180, 140], .10); fx.sprite(c => gallop(c, (R.t * HORSE[i].v + HORSE[i].ph) % 1, ['#54443a', '#6b5a4a', '#423a36', '#857763'][i % 4], '#352d29'), x, 1 - y - .008, .0135 * HORSE[i].k, 1); } }
   } },
 };

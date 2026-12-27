@@ -60,7 +60,12 @@ export default {
   slider: { name: '夕日の強さ', icon: 'sun', def: .42 }, assets: ['savanna/land.webp', 'savanna/animals.webp', 'savanna/grass.webp', 'savanna/trees.webp'],
   credits: [
     { what: '草原の写真 (Plains Sunset HDRI, Greg Zaal)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/plains_sunset' },
-    { what: 'キリンとゾウのシルエット', source: 'PhyloPic', license: 'CC0', url: 'https://www.phylopic.org/' },
+    { what: 'キリンのシルエット (Giraffa tippelskirchi, Matthew Speight)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/7a0981e5-7614-4922-8e92-42098499cc8b' },
+    { what: 'キリンのシルエット (Giraffa, An Ignorant Atheist / Jody Taylor)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/bbce74cf-4df3-4b7d-8b1d-f5b24dd3264a' },
+    { what: 'キリンのシルエット (Giraffa, Steven Traver)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/a0b3548c-3757-48e5-8b3f-5c42d212a4a8' },
+    { what: 'ゾウのシルエット (Loxodonta africana africana, Steven Traver)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/62398ac0-f0c3-48f8-8455-53512a05fbc4' },
+    { what: 'ゾウのシルエット (Loxodonta africana, Margot Michaud)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/2a070808-0874-409d-81c0-d0c1995e54bb' },
+    { what: 'ゾウのシルエット (Loxodonta, An Ignorant Atheist / Jody Taylor)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/47a8b95c-4981-4873-a87a-c51e99f34f63' },
   ],
   post: { exposure: 1, bloom: .34, bloomThreshold: .95, vignette: .32 },
   async create(env) {

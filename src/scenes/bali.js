@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { tileNoise, SKY_GLSL } from './fjord/common.js';
+import { levelled, shimmer } from './shared/levels.js';
 
 const HZ = .66, TW = 1.1, TH = TW * .5625, CAM = 36;
 const PA = [0, 0, .36146, 1], PB = [.75625, 0, .89635, .45741]; // where the two palm pictures sit on the screen
@@ -42,7 +43,7 @@ function egret(p) { const T0 = .60, u = Math.min(1, p / T0), e = 1 - u, q = e * 
 
 export default {
   id: 'bali', name: '棚田', kind: 'hybrid', why: '等高線どおりに切った棚田と稲・ヤシを立体で前もって精密に計算し、水面の映り込み・霧・風だけを毎フレーム動かすと写真に近くなるため。',
-  slider: { name: '田の水', icon: 'water', def: .55 }, assets: ['land', 'mask', 'dist', 'wet', 'palm_a', 'palm_b', 'sky', 'egret'].map(n => `bali/${n}.webp`),
+  slider: { name: '田の水', icon: 'water', def: .55 }, assets: ['land', 'mask', 'dist', 'wet', 'palm_a', 'palm_b', 'sky', 'egret', 'lo', 'hi'].map(n => `bali/${n}.webp`),
   credits: [{ what: '空 (citrus_orchard_puresky)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/citrus_orchard_puresky' }],
   post: { exposure: 1.0, bloom: .16, bloomThreshold: 1.2, vignette: .2, samples: 0 },
   async create(env) {
@@ -65,7 +66,7 @@ export default {
       rare() { const t = a.ctx.currentTime; for (let i = 0; i < 9; i++) { const s = t + .3 + i * .43 + (i > 4 ? .9 : 0); a.burst({ type: 'bandpass', freq: 420, q: .8, dur: .26, decay: .1, attack: .07, gain: .035 * (1 - i * .05), pan: .6 - i * .07, when: s }); } for (const s of [6.7]) a.tone({ type: 'sawtooth', freq: 210, glide: .8, dur: .28, attack: .04, gain: .010, pan: 0, when: t + s, to: a.filter('bandpass', 900, 1.5, rv) }); } };
   },
   rares: [{ kind: 'egret', dur: 10, weight: 1 }],
-  fallback: { draw(fx, f) { const L = f.level - .55; fx.shimmer(.0, .4, 1, .55, .0010); if (L > 0) fx.light([214, 226, 240], L * .55); else fx.light([92, 120, 40], L * -.0 + L * .7);
+  fallback: { draw(fx, f) { shimmer(fx, levelled(fx, 'bali', f.level, .55), f.t, 0, .4, 1, .55, .0004 + .0010 * f.level);
     fx.mist(.50 + .01 * Math.sin(f.t * .05), .10, [214, 206, 196], .22 + .06 * Math.sin(f.t * .07));
     if (f.rare) { const e = egret(f.rare.p); fx.sprite(c => { c.fillStyle = '#d3cfc4'; c.strokeStyle = '#d3cfc4'; c.lineCap = 'round'; const st = e.fr > 11, up = st ? 0 : Math.sin(f.rare.p * 145) * .5; c.beginPath(); c.ellipse(0, st ? -.12 : 0, .22, .075, st ? .35 : 0, 0, 7); c.fill(); c.lineWidth = .045; c.beginPath(); if (st) { c.moveTo(-.16, -.2); c.quadraticCurveTo(-.27, -.34, -.18, -.48); } else { c.moveTo(-.18, 0); c.quadraticCurveTo(-.3, .06, -.34, -.03); } c.stroke(); if (!st) for (const s of [1, -.7]) { c.beginPath(); c.moveTo(-.1, 0); c.lineTo(-.02 + .1 * s, -.45 * up - .1); c.lineTo(.12 + .1 * s, -.42 * up - .08); c.lineTo(.1, .02); c.fill(); } c.strokeStyle = '#333'; c.lineWidth = .015; c.beginPath(); st ? (c.moveTo(0, -.06), c.lineTo(0, .22)) : (c.moveTo(.2, 0), c.lineTo(.4, .02)); c.stroke(); c.strokeStyle = '#c08a2a'; c.beginPath(); st ? (c.moveTo(-.19, -.49), c.lineTo(-.29, -.47)) : (c.moveTo(-.36, -.03), c.lineTo(-.46, 0)); c.stroke(); }, e.u, 1 - e.v - .01, e.h * .8, e.a); } } },
 };

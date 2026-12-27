@@ -21,6 +21,7 @@ export default {
   audio(a){ return { level(v){}, rare(kind,seed){} } },   // both optional
   rares:[{ kind:'cat', dur:10, weight:1 }],               // dur<=10; second entry with small weight allowed (snow santa)
   thunder:false,                                          // rainforestglass only: engine drives f.thunder on its own 45-90s clock, rares:[]
+  wrap:3600,                                              // optional, see below
   fallback:{ draw(fx,f){} }                               // no-WebGL mode, see below
 }
 ```
@@ -45,6 +46,10 @@ audio(a): a = `{ctx, out, rng, noise('white'|'pink'|'brown',{gain,type,freq,q}),
 - Everything made through `a` is stopped and disconnected on scene exit. Never use setTimeout/setInterval (use a.every). Engine sets loudness: aim −30..−22 dBFS RMS at level .5, peaks < −8. No sudden loud sound.
 
 fallback.draw(fx,f): fx = `{ctx, w, h, poster (image already drawn cover), glow(x,y,r,color,a), rain(n), snow(n), dust(n,color), mist(y,h,color,a), shimmer(x,y,w,h,amp), twinkle(n,yMax), sprite(imageOrPaintFn,x,y,scale,alpha,flip), light(color,a) }`, coordinates 0..1. The poster (a still captured from the real scene) already shows everything; add gentle life linked to f.level plus the rare actor. Keep <4ms at 1280x720.
+
+## wrap (time restart)
+A scene that folds its time (`f.t % N`, accumulators) declares `wrap: N` seconds of f.t. At every multiple of N the engine freezes the last frame and dissolves it into the restarted scene over 4 s; sound is untouched and no rare or thunder runs across it (their waits are moved, still inside 2-5 min and 45-90 s).
+All periods in the scene must divide N and be folded from f.t itself: `(f.t % N) * speed`, not `(f.t * speed) % N`. Reset dt accumulators when `Math.floor(f.t / N)` changes. Loops with no seam (sin of a whole period, `fract`) need no wrap. f.t itself keeps counting. Not used in fallback mode.
 
 ## Budgets (measured on this machine, RTX 5070, 1920x1080 high)
 GPU ≤1.0 ms/frame median incl. post (hard stop 1.6), low tier ≤0.45 ms. JS ≤2 ms/frame. Draw calls ≤150, particles ≤6000. Create+bake ≤2.5 s. Assets per scene ≤900 KB (WebP; up to 1.5 MB if clearly worth it).

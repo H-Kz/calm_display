@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { NOISE, FRAME, BUB_V, BUB_F, HEAD } from './stream/shaders.js';
 import { paintBird } from './stream/bird.js';
+import { levelled, shimmer } from './shared/levels.js';
 
 const F = 1.25, VH = .66, HC = 1.25, world = (u, v) => { const z = F * HC / (VH - v); return [(u - .5) * 16 / 9 * z / F, z]; };
 const SPR = [.722, .262], PERCH = [.3285, .4035], DIVE = [.603, .262], T0 = 4.3, THIT = T0 + .62, TUP = THIT + .75;
@@ -20,8 +21,9 @@ ${HEAD}
 uniform float uH; void main(){ bool up=aR.w>.62; float t=uDive.z-(up?${(TUP - THIT).toFixed(2)}:0.)-aR.x*.07; float a=aR.y*6.2832, s=.12+.55*aR.z; vec3 v=vec3(cos(a)*s,(up?1.0:1.7)*(.35+.9*aR.x*aR.w),sin(a)*s); float y=v.y*t-4.9*t*t; vec2 g=uDive.xy+v.xz*t; vec2 q=wscr(g); q.y+=y*F/g.y; vA=step(0.,t)*step(-.002,y)*step(.001,uDive.w); gl_Position=vec4(q*2.-1.,0.,1.); gl_PointSize=vA<.5?0.:(.004+.007*aR.z)*F/g.y*uH; }`;
 export default {
   id: 'stream', name: '清流と滝', kind: 'hybrid', why: '実在の渓流の写真素材(CC0)が最も本物らしいため、写真を土台に、水の流れ・波紋・屈折・光の網だけをWebGLで動かす。',
+  wrap: 3600, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '水量', icon: 'water', def: .5 },
-  assets: ['stream/plate.webp', 'stream/flow.webp', 'stream/mask.webp'],
+  assets: ['stream/plate.webp', 'stream/flow.webp', 'stream/mask.webp', 'stream/lo.webp', 'stream/hi.webp'],
   credits: [{ what: '渓流の360度写真 Monbachtal Riverbank (Andreas Mischok)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/monbachtal_riverbank' }],
   post: { exposure: 1.12, bloom: .22, bloomThreshold: 1, vignette: .2 },
   async create(env) {
@@ -36,7 +38,7 @@ export default {
     const wr = x => x - Math.floor(x); let flowT = 0;
     return {
       update(f) {
-        env.signal.throwIfAborted(); const t = f.t, k = f.reduced ? .5 : 1; U.uT.value = (t * k) % 3600; U.uLevel.value = f.level; flowT += f.dt * k * (.8 + .5 * f.level);
+        env.signal.throwIfAborted(); const t = f.t, k = f.reduced ? .5 : 1; U.uT.value = (t % 3600) * k; U.uLevel.value = f.level; flowT += f.dt * k * (.8 + .5 * f.level);
         U.uP1.value.set(wr(t * .0117), wr(-t * .021), wr(-t * .0153), wr(-t * .0113)); U.uP2.value.set(wr(t * .0021), wr(t * .0013), wr(flowT * .62), wr(flowT * 1.04));
         const R = f.rare; kf.set({ alpha: 0 }); spl.visible = !!R || t === 0; U.uDive.value.w = 0;
         if (R) { const b = bird(R.t, R.dur); kf.set(b); const a = R.t - THIT; if (a > 0) { U.uDive.value.z = a; U.uDive.value.w = Math.min(1, a * 12) * Math.min(1, (R.dur - R.t) * 1.2); } }
@@ -60,7 +62,7 @@ export default {
   },
   rares: [{ kind: 'kingfisher', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {
-    const { ctx, w, h, poster: P } = fx, t = f.t, k = .35 + .65 * f.level; fx.shimmer(.47, .56, .53, .44, .0011 + .0008 * f.level);
+    const { ctx, w, h, poster: P } = fx, t = f.t, k = .15 + .85 * f.level; shimmer(fx, levelled(fx, 'stream', f.level, .5), t, .47, .56, .53, .44, .0009 + .0014 * f.level);
     // falls: soft streaks sliding down inside each fall
     ctx.save(); ctx.lineCap = 'round'; for (const [x0, x1, y0, y1, n, dx] of [[.473, .518, .285, .41, 26, .003], [.475, .52, .42, .475, 16, .002], [.594, .64, .345, .485, 28, .012], [.335, .35, .33, .45, 8, .002], [.33, .42, .47, .585, 34, .085]]) for (let i = 0; i < n; i++) { const r = Math.abs(Math.sin(i * 127.1 + x0 * 311)) , q = (t * (.55 + .4 * r) + r * 7.3) % 1, y = y0 + (y1 - y0) * q * q, x = x0 + (x1 - x0) * ((i * .618) % 1) * (dx > .05 ? .35 : 1) + dx * q; ctx.strokeStyle = `rgba(225,235,240,${.26 * k * Math.sin(Math.PI * q)})`; ctx.lineWidth = h * .0018 * (1 + r); ctx.beginPath(); ctx.moveTo(x * w, y * h); ctx.lineTo((x + dx * .12) * w, (y + (y1 - y0) * .16 * (.4 + q)) * h); ctx.stroke(); }
     const ring = (x, y, R, a) => { if (a <= 0) return; ctx.strokeStyle = `rgba(225,232,215,${a})`; ctx.lineWidth = h * .0018; ctx.beginPath(); ctx.ellipse(x * w, y * h, R * h, R * h * .34, 0, 0, 7); ctx.stroke(); };

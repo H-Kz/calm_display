@@ -1,5 +1,6 @@
 // Black sand beach under an overcast sky. Cliff, columns and sea stacks: own offline path-traced plate with distance. Sea, swash and spray: live 3D.
 import * as THREE from 'three';
+import { levelled, shimmer } from './shared/levels.js';
 const COMMON = `
 const float HZ=.47, KX=1.1547, KY=.6495, T0=6.4, CB=.906, SB=.423; const vec3 EYE=vec3(0.,2.5,0.);
 uniform float uT,uL; uniform sampler2D tSky,tRock,tDep,tTile;
@@ -80,7 +81,7 @@ void main(){ vec2 u=vUv; vec2 w=u+.045*(vec2(fb(u+.2,5.,4),fb(u+.7,5.,4))-.5)*2.
 
 export default {
   id: 'iceland', name: 'アイスランド黒砂浜', kind: '3d', why: '砕ける波・濡れ砂の映り込み・しぶきは奥行きのある動きなので3Dで計算。柱状節理の崖は精密に描いて焼き込み、距離情報つきで重ねた。',
-  slider: { name: '波の強さ', icon: 'wave', def: .5 }, assets: ['iceland/sky.webp', 'iceland/rock.webp', 'iceland/dep.webp'],
+  slider: { name: '波の強さ', icon: 'wave', def: .5 }, assets: ['iceland/sky.webp', 'iceland/rock.webp', 'iceland/dep.webp', 'iceland/lo.webp', 'iceland/hi.webp'],
   credits: [
     { what: '曇り空 (Kloofendal Overcast HDRI, Greg Zaal)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/kloofendal_overcast' },
     { what: '岩肌の質感 (Rock Face 03 / Rock Boulder Dry)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/rock_face_03' },
@@ -116,8 +117,9 @@ export default {
   },
   rares: [{ kind: 'splash', dur: 9, weight: 1 }],
   fallback: { draw(fx, f) {
-    const v = f.level, t = f.t; fx.shimmer(0, .56, 1, .2, .001 + .0022 * v); fx.mist(.56, .1, [205, 214, 222], .08 + .16 * v);
-    for (let i = 0; i < 3; i++) { const q = (t / 6.4 + i / 3) % 1, y = .60 + .12 * q * q; fx.mist(y, .02 + .02 * v, [228, 234, 238], Math.sin(Math.PI * q) * (.05 + .16 * v)); }
+    const v = f.level, t = f.t; shimmer(fx, levelled(fx, 'iceland', v, .5), t, 0, .56, 1, .2, .0008 + .0028 * v); fx.mist(.54, .1, [205, 214, 222], .02 + .06 * v);
+    for (let i = 0; i < 3; i++) { const q = (t / 6.4 + i / 3) % 1, y = .60 + .12 * q * q; fx.mist(y, .014 + .034 * v, [228, 234, 238], Math.sin(Math.PI * q) * (.03 + .14 * v)); }
+    for (let i = 0; i < 2; i++) { const q = (t / 6.4 + .3 + i * .5) % 1, a = v * v * Math.sin(Math.PI * q) * (1 - q); for (let j = 0; j < 4; j++) fx.glow(.405 + .028 * j + .012 * q, .555 - (.05 + .012 * ((j * 7 + i * 3) % 4)) * v * Math.sin(Math.PI * Math.sqrt(q)), .03 + .05 * q, [188, 198, 206], .09 * a); } // spray thrown up at the rocks, more with stronger waves
     if (f.rare) { const R = f.rare, k = Math.sin(Math.PI * Math.min(1, Math.pow(R.p * 1.25, .5))), a = Math.min(1, R.p * 14) * Math.max(0, 1 - R.p * 1.05); for (let i = 0; i < 26; i++) { const h = ((i * 37) % 26) / 26, dx = (((i * 17) % 26) / 26 - .5) * (.03 + .07 * R.p); fx.glow(.462 + dx + .02 * R.p, .60 - .26 * k * h * (1 - Math.abs(dx) * 5), .02 + .03 * (1 - h) + .03 * R.p, [178, 188, 196], a * .13); } }
   } },
 };

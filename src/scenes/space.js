@@ -79,7 +79,7 @@ export default {
       update(f) {
         const sp = (.25 + 1.5 * f.level) * (f.reduced ? .4 : 1); ph = (ph + f.dt * sp * 2 * Math.PI / 1500) % (2 * Math.PI); pan = (pan + f.dt * sp * .00022) % 2.6;
         q.uniforms.uLon.value = 135 + 7 * Math.sin(ph); q.uniforms.uCl.value = .0022 * Math.sin(ph * 3); q.uniforms.uLights.value = .8 + .5 * f.level; q.uniforms.uT.value = f.t;
-        sm.uniforms.uPan.value.x = pan; sm.uniforms.uT.value = f.t % 1000; sm.uniforms.uPx.value = f.h / 1080;
+        sm.uniforms.uPan.value.x = pan; sm.uniforms.uT.value = f.t % (200 * Math.PI / .7); /* 100 whole twinkles: no seam */ sm.uniforms.uPx.value = f.h / 1080;
         const R = f.rare; if (R) { const p = R.p, s = R.seed; eva.set({ x: .27 + .42 * p, y: .80 + .05 * Math.sin(p * 2.6 + s) - .03 * p, h: .115, rot: -.35 + .75 * p, alpha: Math.min(1, p * 7, (1 - p) * 7), frame: Math.min(15, p * 15.99 | 0) }); eva.u2 = p * 15; } else eva.set({ alpha: 0 });
       },
       render(f, target) {

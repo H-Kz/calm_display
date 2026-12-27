@@ -62,6 +62,7 @@ const catSheet = sheet('campfire/cat.webp', 5, 4);
 
 export default {
   id: 'campfire', name: '焚き火', kind: '3d', why: '炎・光・影が互いに影響し合うので、3Dの光の計算と炎の流体シミュレーションで作ると本物に最も近づく。',
+  wrap: 3600, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '火の強さ', icon: 'flame', def: .6 },
   assets: ['campfire/base.webp', 'campfire/share.webp', 'campfire/masks.webp', 'campfire/cat.webp'],
   credits: [

@@ -67,6 +67,7 @@ function light(p) { const x = p < .42 ? .20 + .30 * (1 - (1 - p / .42) ** 2) : p
 
 export default {
   id: 'aurora', name: 'オーロラ', kind: '3d', why: 'オーロラは空に立つ薄い光の幕なので、3D空間で光の幕を計算すると、ひだの重なりや縦の筋が自然に出る。',
+  wrap: 3600, // seconds until its time restarts; the engine dissolves over it
   slider: { name: 'オーロラの強さ', icon: 'aurora', def: .55 },
   assets: ['aurora/land.webp', 'aurora/fg.webp', 'aurora/stars.bin'],
   credits: [{ what: '雪山の地形 (アラスカ山脈の標高データ, 3D Elevation Program)', source: 'U.S. Geological Survey', license: 'Public domain', url: 'https://www.usgs.gov/3d-elevation-program' },
@@ -80,10 +81,10 @@ export default {
     const size = { high: [960, 540, 36], medium: [768, 432, 30], low: [512, 288, 28] }, make = tier => { const [w, h, n] = size[tier] || size.high; return { rt: env.target(w, h, { type: 'half', mips: true }), q: env.quad(AUR.replace('STEPS', n.toFixed(1)), { tN: { value: noise }, uT: { value: 0 }, uLevel: { value: .5 }, uE: { value: 1 }, uK: { value: new THREE.Vector3() } }) }; };
     const A = make(env.tier), ufo = { value: new THREE.Vector4(0, 0, 0, 0) }, glow = { value: new THREE.Vector3() }, uT = { value: 0 }, tA = { value: A.rt.texture }, shared = { tA, uT, uUfo: ufo, uGlow: glow };
     const S = env.quad(SKY, shared), L = env.quad(LAND.replace('VLO', (1 - ROWS[1] / 1080).toFixed(6)).replace('VHI', (1 - ROWS[0] / 1080).toFixed(6)), { ...shared, tBg: { value: bg }, tFg: { value: fg }, uA: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3() }, uC: { value: new THREE.Vector3() }, uLevel: { value: .5 } }, { transparent: true, blending: THREE.CustomBlending, material: { blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } });
-    const stars = createStars(sb, { gain: 2.0, horizon: -.38, extinction: .45 }), s1 = new THREE.Scene(), id = new THREE.Camera(); s1.add(stars); let at = 40;
+    const stars = createStars(sb, { gain: 2.0, horizon: -.38, extinction: .45 }), s1 = new THREE.Scene(), id = new THREE.Camera(); s1.add(stars); let at = 40, lap = 0;
     return {
       update(f) {
-        at = (at + f.dt * (.75 + .7 * f.level) * (f.reduced ? .35 : 1)) % 7200; const t = f.t, k = sheets(at, f.level, f.reduced), u = A.q.uniforms; u.uT.value = at; u.uLevel.value = f.level; u.uE.value = 1; u.uK.value.set(k[0], k[1], k[2]); uT.value = t % 7200;
+        at = (at + f.dt * (.75 + .7 * f.level) * (f.reduced ? .35 : 1)); if (Math.floor(f.t / 3600) !== lap) { lap = Math.floor(f.t / 3600); at = 40; } const t = f.t, k = sheets(at, f.level, f.reduced), u = A.q.uniforms; u.uT.value = at; u.uLevel.value = f.level; u.uE.value = 1; u.uK.value.set(k[0], k[1], k[2]); uT.value = t % 3600;
         const v = L.uniforms, a = k[0] * .60 + k[2] * .55, b = k[1] * .55 + k[0] * .16; v.uA.value.set(.15 * a, .76 * a, .41 * a); v.uB.value.set(.21 * b, .57 * b, .42 * b); v.uC.value.set(.050, .080, .150); v.uLevel.value = f.level; const g = a + b; glow.value.set(.10 * g, .75 * g, .36 * g);
         const su = stars.material.uniforms; su.uT.value = t % 3600; su.uPx.value = f.h / 1080; const R = f.rare; if (R) { const [x, y, i] = light(R.p); ufo.value.set(x, y, i, 0); } else ufo.value.z = 0;
       },

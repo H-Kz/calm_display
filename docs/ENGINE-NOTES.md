@@ -13,7 +13,7 @@
 - GPU feedback (ping-pong in render()): set `feedback:true` on the instance; the shot tool then renders every pre-roll frame, else only the last 90.
 ## Orientation
 - All textures (`env.texture`, `env.paint`, `env.bake`, targets): top of the picture is v=1. `vUv` = (0,0) bottom left. In paint, ctx y=0 is the top as usual. Fallback `fx` coordinates are y DOWN; sprite `set({y})` is y UP.
-- `f.w`,`f.h` = internal pixels (1920x1080, 1600x900, 1280x720). Use `f.t` for motion, never frame counts. It runs for hours: keep noise inputs small.
+- `f.w`,`f.h` = internal pixels (1920x1080, 1600x900, 1280x720). Use `f.t` for motion, never frame counts. It runs for hours: keep noise inputs small with `f.t % N` and declare `wrap: N` (see CONTRACT).
 ## env
 ```js
 env.rng('trees')            // -> ()=>0..1, seed is any string/number

@@ -19,9 +19,10 @@ const raypos = t => { const a = t * .062 + 3.6; return [5.8 * Math.sin(a), 1.35 
 
 export default {
   id: 'aquarium', name: '水族館', kind: '3d', why: '魚の群れの奥行き、水面から差す光の筋、揺れる光の網は、立体と光の計算で作るほうが絵を動かすより本物らしく見えるため。',
+  wrap: 3600, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '魚の量と光', icon: 'fish', def: .5 },
   assets: ['aquarium/top.webp', 'aquarium/amb.webp', 'aquarium/mask.webp', 'aquarium/dist.webp'],
-  credits: [{ what: '岩の3Dモデル Boulder 01, Coast Rocks 05, Namaqualand Boulder 02/04、砂地 Coral Ground 02', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com' }],
+  credits: [{ what: '岩の3Dモデル Boulder 01', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/boulder_01' }, { what: '岩の3Dモデル Coast Rocks 05', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/coast_rocks_05' }, { what: '岩の3Dモデル Namaqualand Boulder 02', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/namaqualand_boulder_02' }, { what: '岩の3Dモデル Namaqualand Boulder 04', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/namaqualand_boulder_04' }, { what: '砂地 Coral Ground 02', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/coral_ground_02' }],
   post: { exposure: 1.15, bloom: .22, bloomThreshold: 1, vignette: .28, samples: 4 },
   async create(env) {
     const { renderer } = env, g = { srgb: false, repeat: false }, r = env.rng('aqua');
@@ -42,7 +43,7 @@ export default {
     for (let i = 0; i < 240; i++) { steps(.05, .5); if (i % 12 === 11) await env.breathe(); } // schools are already formed when the scene appears
     return {
       update(f) {
-        env.signal.throwIfAborted(); const t = f.t, k = f.reduced ? .5 : 1, tt = t * k; U.uT.value = tt % 3600; U.uLight.value = .74 + .52 * f.level;
+        env.signal.throwIfAborted(); const t = f.t, k = f.reduced ? .5 : 1, tt = (t % 3600) * k; U.uT.value = tt; U.uLight.value = .74 + .52 * f.level;
         U.uC.value.set(wr(tt * .0121), wr(tt * .0083), wr(-tt * .0107), wr(tt * .0131)); if (f.dt > 0 || first) { first = false; steps(f.dt * k, f.level); for (const s of schools) for (const a of s.at) a.needsUpdate = true; }
         const a = raypos(tt), b = raypos(tt + .4), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz); U.uRP.value.set(...a, .95); U.uRD.value.set(dx / L, dy / L, dz / L, .28); U.uFl.value = (tt * 1.55) % (Math.PI * 4);
         show = f.rare?.kind === 'turtle' || t === 0; if (f.rare) { const q = turtle(f.rare); U.uTP.value.set(q.x, q.y, q.z, q.fl); U.uTR.value.set(q.yaw, q.pitch, q.roll, 0); U.uA.value = 1; } else { U.uTP.value.set(0, 0, 20, 0); }
