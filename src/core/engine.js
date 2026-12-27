@@ -56,7 +56,7 @@ class Engine {
       this.shaderError = msg; console.error(msg);
     };
     const real = r.render; this.collect = null;
-    r.render = (s, c) => { if (this.collect) { this.collect.push(r.compileAsync(s, c)); return; } if (this.active && !s.userData.engine) this.active.seen.add(s); real.call(r, s, c); };
+    r.render = (s, c) => { if (!s.userData.engine) (this.active?.seen ?? this.creating?.seen)?.add(s); if (this.collect) { this.collect.push(r.compileAsync(s, c)); return; } real.call(r, s, c); };
     this.resetRenderer(); this.post = new Post(r); [this.f.w, this.f.h] = TIERS[this.tier]; r.setSize(this.f.w, this.f.h, false); this.post.resize(this.f.w, this.f.h, 0); this.post.compile();
     this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.onLost(); });
     this.canvas.addEventListener('webglcontextrestored', () => this.onRestored());
@@ -80,7 +80,7 @@ class Engine {
   show(id) {
     const def = this.byId.get(id); if (!def) return Promise.reject(new Error('unknown scene ' + id));
     if (id === this.current && !this.reload) return this.showing;
-    this.reload = false; const token = ++this.token; this.current = id; this.emit('change', id);
+    this.reload = false; const token = ++this.token; this.current = id; this.phase = 'queued'; this.emit('change', id);
     this.hold(); this.teardown();
     const prev = this.loading; return this.showing = this.loading = this.load(def, token, prev);
   }
@@ -93,12 +93,18 @@ class Engine {
   transition(view, dur) { if (this.mode === 'webgl') { const v = this.view; this.post.snapshot(v.post, v.mode, this.viewTex(), smooth(this.mix)); this.renderer.setRenderTarget(null); } const old = this.view; this.view = view; this.mix = 0; this.mixDur = dur; if (old.own) old.tex.dispose(); this.dirty = true; }
   teardown() {
     this.audio.stop(); this.clock.reset(null); this.f.rare = this.f.thunder = null;
-    if (this.pending) { this.pending.dispose(); this.pending = null; }
+    if (this.pending) { this.pending.scope.abort(); this.pending = null; } // load() still owns it and releases it after its last use
     const a = this.active; this.active = null; if (!a) return;
     if (a.fallback) { this.fbTex?.dispose(); this.fbTex = null; return; }
-    try { a.inst.dispose?.(); } catch (e) { console.error('dispose failed: ' + a.def.id, e); }
-    const seen = new Set(); for (const s of a.seen) disposeAny(s, seen); a.scope.dispose(); this.renderer.renderLists.dispose();
+    this.release(a);
   }
+  // frees everything a scene made: exactly once, only when nothing will call the instance again
+  release(a) {
+    if (a.released) return; a.released = true; a.scope.abort();
+    try { a.inst?.dispose?.(); } catch (e) { console.error('dispose failed: ' + a.def.id, e); }
+    const seen = new Set(); for (const s of a.seen) disposeAny(s, seen); a.seen.clear(); a.scope.dispose(); this.renderer?.renderLists.dispose();
+  }
+  setPhase(p) { this.phase = p; this.onPhase?.(p); } // onPhase: tools/abort.mjs only
   async load(def, token, prev) {
     const alive = () => token === this.token; this.t = 0; this.level = this.getLevel(def.id);
     if (this.mode === 'canvas' || this.lost) return this.startFallback(def, token);
@@ -109,25 +115,27 @@ class Engine {
     }).catch(e => console.warn('poster', e));
     await Promise.race([prev.catch(() => { }), sleep(4000)]); if (!this.manual) { await poster; await sleep(120); }
     if (!alive()) return;
-    const scope = this.pending = createEnv({ renderer: this.renderer, tier: this.tier, def }); let inst = null; const t0 = performance.now();
+    const scope = createEnv({ renderer: this.renderer, tier: this.tier, def }), rec = this.pending = this.creating = { def, scope, inst: null, seen: new Set() }; let inst = null; const t0 = performance.now();
+    const gone = () => !alive() || this.lost, check = () => { if (gone()) throw new DOMException('scene aborted', 'AbortError'); };
     try {
-      this.resetRenderer(); this.shaderError = null;
-      inst = await Promise.race([def.create(scope.env), sleep(30000).then(() => { throw new Error('create timed out'); })]);
-      if (!alive()) { inst?.dispose?.(); scope.dispose(); return; }
-      this.createMs = performance.now() - t0; this.post.resize(this.f.w, this.f.h, def.post?.samples ?? (def.kind === '3d' ? SAMPLES[this.tier] : 0));
+      this.resetRenderer(); this.shaderError = null; this.setPhase('create'); check();
+      const making = Promise.resolve(def.create(scope.env)); making.then(i => { if (rec.released && i !== rec.inst) i?.dispose?.(); }).catch(() => { }); // arrives after a time-out
+      inst = rec.inst = await Promise.race([making, sleep(30000).then(() => { throw new Error('create timed out'); })]);
+      check(); this.createMs = performance.now() - t0; this.post.resize(this.f.w, this.f.h, def.post?.samples ?? (def.kind === '3d' ? SAMPLES[this.tier] : 0));
       scope.env.tier = this.tier; inst.resize?.(this.f.w, this.f.h);
-      await scope.upload(); await this.warm(def, inst, scope); if (!alive()) { inst.dispose?.(); scope.dispose(); return; }
-      this.pending = null; this.active = { def, inst, scope, seen: new Set() }; this.fillF(0); inst.render(this.f, this.clearHdr());
-      if (this.shaderError) throw new Error('shader failed to compile'); this.renderer.setRenderTarget(null); this.gl.flush(); await sleep(0); if (!alive()) return; this.readyMs = performance.now() - t0;
+      this.setPhase('upload'); await scope.upload(); check(); this.setPhase('warm'); check(); await this.warm(def, inst, scope); check(); this.setPhase('first'); check();
+      this.pending = this.creating = null; this.active = rec; this.fillF(0); // from here teardown() releases it
+      inst.render(this.f, this.clearHdr());
+      if (this.shaderError) throw new Error('shader failed to compile'); this.renderer.setRenderTarget(null); this.gl.flush(); await sleep(0); check(); this.readyMs = performance.now() - t0;
     } catch (e) {
-      if (!alive()) { scope.dispose(); return; }
-      if (this.lost) return;
+      if (this.creating === rec) this.creating = null; if (this.pending === rec) this.pending = null;
+      if (gone()) { if (this.active !== rec) this.release(rec); return; }
       console.error('SCENE FAILED ' + def.id + ' -> poster fallback:', e?.stack || e); this.failed[def.id] = String(e?.message || e);
-      if (!this.active) try { inst?.dispose?.(); } catch { } this.teardown(); scope.dispose(); this.pending = null; this.emit('error', def.id, e); return this.startFallback(def, token);
+      this.teardown(); this.release(rec); this.emit('error', def.id, e); return this.startFallback(def, token);
     }
     this.clock.reset(def); if (this.manual) this.clock.nextRare = this.clock.nextThunder = Infinity;
     this.transition({ mode: 0, tex: null, post: def.post || {} }, LIVE_FADE); this.slow = null; this.readyAt = performance.now(); if (this.manual) this.mix = 1;
-    this.audio.scene = def; this.audio.start(def); this.emit('ready', def.id);
+    this.audio.scene = def; this.audio.start(def); this.setPhase('live'); this.emit('ready', def.id);
   }
   // compile every program of the scene in parallel while the poster is still showing
   async warm(def, inst, scope) {
@@ -209,7 +217,7 @@ class Engine {
   debugApi() {
     const E = this; return {
       engine: E, boot: E.boot, scenes: E.scenes, THREE,
-      info() { const m = E.renderer?.info.memory; return { mode: E.mode, gpu: E.gpu, scene: E.current, active: E.active?.def.id ?? null, fallback: !!E.active?.fallback, creating: !!E.pending, tier: E.tier, t: E.t, mix: E.mix, frames: E.frames, raf: E.rafId ? 1 : 0, paused: E.paused,
+      info() { const m = E.renderer?.info.memory; return { mode: E.mode, gpu: E.gpu, scene: E.current, active: E.active?.def.id ?? null, fallback: !!E.active?.fallback, creating: !!E.pending, phase: E.phase, tier: E.tier, t: E.t, mix: E.mix, frames: E.frames, raf: E.rafId ? 1 : 0, paused: E.paused,
         memory: m ? { geometries: m.geometries, textures: m.textures, programs: E.renderer.info.programs.length } : null, calls: E.renderer?.info.render.calls, audio: E.audio.info(), rare: E.clock.rare?.kind ?? null, thunder: !!E.clock.thunder, nextRareIn: E.clock.nextRare - E.clock.time, nextThunderIn: E.clock.nextThunder - E.clock.time, failed: E.failed, createMs: E.createMs, readyMs: E.readyMs }; },
       show: id => E.show(id), setTier: t => { E.autoTier = false; E.setTier(t); }, unlock: () => E.audio.unlock(),
       forceRare(kind) { const r = E.clock.start(kind); E.audio.kit?.rare(r.kind, r.seed); return r.kind; }, forceThunder() { const r = E.clock.strike(); E.audio.kit?.rare('thunder', r.seed); },

@@ -7,12 +7,12 @@ export function args(argv = process.argv.slice(2)) { const o = { _: [] }; for (l
 const NOGL = () => { for (const C of [HTMLCanvasElement, window.OffscreenCanvas]) { if (!C) continue; const g = C.prototype.getContext; C.prototype.getContext = function (t, ...a) { return /webgl|webgpu/i.test(t) ? null : g.call(this, t, ...a); }; } };
 
 // Builds only the asked scenes into a private temp dir, opens a private Chrome, always cleans both up.
-export async function withPage({ ids, ui = false, boot = {}, nogl = false, w = 1920, h = 1080, html = null, chromeArgs = [], quiet = false }, fn) {
+export async function withPage({ ids, ui = false, boot = {}, nogl = false, w = 1920, h = 1080, html = null, chromeArgs = [], quiet = false, build = {} }, fn) {
   const dir = tempDir(); let browser; const errors = [];
   const clean = async () => { try { await Promise.race([browser?.close(), new Promise(r => setTimeout(r, 5000))]); } catch { } try { browser?.process()?.kill(); } catch { } for (let i = 0; i < 8; i++) try { fs.rmSync(dir, { recursive: true, force: true }); break; } catch { await new Promise(r => setTimeout(r, 250)); } };
   const onSig = () => { clean().then(() => process.exit(130)); }; process.once('SIGINT', onSig); process.once('SIGTERM', onSig);
   try {
-    let file = html && path.resolve(html); if (!file) { file = path.join(dir, 'dev.html'); await buildHtml({ only: ids, ui, dev: true, out: file }); }
+    let file = html && path.resolve(html); if (!file) { file = path.join(dir, 'dev.html'); await buildHtml({ only: ids, ui, dev: true, out: file, ...build }); }
     browser = await puppeteer.launch({ executablePath: CHROME, headless: true, pipe: true, userDataDir: path.join(dir, 'profile'), defaultViewport: { width: w, height: h, deviceScaleFactor: 1 }, protocolTimeout: 180000,
       args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--hide-scrollbars', '--no-first-run', '--disable-gpu-shader-disk-cache', '--disable-features=CalculateNativeWinOcclusion', ...chromeArgs] });
     const page = await browser.newPage(); await page.setOfflineMode(true);

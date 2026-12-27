@@ -1,7 +1,13 @@
 // Giza-like pyramids at dusk. Land = our own offline ray-march (exact planes, dunes, penumbra) stored as sun light / sky light / distance, relit here.
 import { critters } from './savanna/critter.js';
 const HZ = .36, SX = .205, SY = .475;
-const COMP = `const float HZ=${HZ}; const vec2 SUN=vec2(${SX},${SY}); uniform float uT,uL; uniform sampler2D tSun,tSky,tDep;
+const RIP = `float crest(float x){ float a=mix(.111,.185,sat(x/.21)); a=mix(a,.2215,smoothstep(.19,.33,x)); a=mix(a,.2365,smoothstep(.31,.45,x)); a=mix(a,.2465,smoothstep(.44,.66,x)); a=mix(a,.2735,smoothstep(.62,.82,x)); return a; }
+// wind ripples on the near slope: a wave train whose phase carries the dislocations of a complex noise, which is what makes real ripples fork
+float rip(vec2 uv){ float cy=crest(uv.x), v=cy+.075-uv.y; vec2 g=vec2((uv.x-.5)*1.78/v,1./v); vec2 q=vec2(g.x+.32*g.y,g.y); q+=vec2(.5,.35)*vec2(fbm(q*.30,3),fbm(q*.30+9.,3));
+  float n1=snoise(q*vec2(1.05,1.5)+3.), n2=snoise(q*vec2(1.05,1.5)+41.); float base=q.y*19.+q.x*4.6+3.4*snoise(q*.55+17.)+1.1*snoise(q*1.9+2.); float ph=base+atan(n1,n2);
+  float s=sin(ph), c=cos(ph); float sl=c+.42*cos(2.*ph+.9); float amp=(.62+.55*snoise(q*.8+5.))*smoothstep(0.,.35,length(vec2(n1,n2))); return sl*amp*.7; }
+void main(){ float a=0.; for(int j=0;j<4;j++)for(int i=0;i<4;i++) a+=rip(vUv+(vec2(float(i),float(j))-1.5)*.25/vec2(1920.,1080.)); fragColor=vec4(.5+.5*clamp(a/16.,-1.,1.),0.,0.,1.); }`;
+const COMP = `const float HZ=${HZ}; const vec2 SUN=vec2(${SX},${SY}); uniform float uT,uL; uniform sampler2D tSun,tSky,tDep,tRip;
 vec3 skyAt(vec2 uv,float dust){ vec2 p=vec2((uv.x-SUN.x)*16./9.,uv.y-SUN.y); float h=sat((uv.y-HZ)/(1.-HZ)), d=length(p*vec2(.75,1.));
   vec3 c=mix(vec3(.80,.40,.17),vec3(.74,.43,.27),smoothstep(0.,.18,h)); c=mix(c,vec3(.46,.33,.32),smoothstep(.13,.45,h)); c=mix(c,vec3(.165,.195,.30),smoothstep(.36,1.,h));
   c=mix(c,vec3(.70,.37,.18)*(1.-.35*h),dust*.72*(1.-.45*h)); c*=mix(.70,1.,exp(-abs(p.x)*.75));
@@ -14,18 +20,25 @@ void main(){ vec2 uv=vUv; vec2 p=vec2((uv.x-SUN.x)*16./9.,uv.y-SUN.y); float r=l
   c=mix(c,vec3(1.02,.52,.30)*(.42+.75*exp(-r*1.5)),cm*.62);
   float lo=smoothstep(.05,.45,fbm(vec2(uv.x*1.6-uT*.0013,h*26.)+4.,5))*smoothstep(.015,.05,h)*smoothstep(.2,.08,h); c=mix(c,c*vec3(.80,.66,.66),lo*.55*(1.-.5*dust));
   float disc=smoothstep(R+.0012,R-.0012,r); vec3 sc=mix(vec3(3.2,.85,.13),vec3(7.,2.9,.75),smoothstep(-R,R,p.y))*mix(1.12,.42,dust)*(1.-.2*sat(r/R)*sat(r/R)); c=mix(c,sc*(1.-.3*lo),disc);
-  vec4 A=texture(tSky,uv); float s=texture(tSun,uv).r/.9, a=A.a, k=A.r/.6, dc=min(texture(tDep,uv).r,.93), dist=-log(1.-dc)*900.;
+  vec4 A=texture(tSky,uv); float s=texture(tSun,uv).r, dc=texture(tDep,uv).r, yc0=crest(uv.x);
+  if(abs(uv.y-yc0)<.012){ vec2 tg=vec2(1.,(crest(uv.x+.004)-crest(uv.x-.004))/.008)*min(.0016,min(uv.x,1.-uv.x)*.24); for(int i=1;i<5;i++){ vec2 o=tg*float(i); A+=texture(tSky,uv+o)+texture(tSky,uv-o); s+=texture(tSun,uv+o).r+texture(tSun,uv-o).r; dc+=texture(tDep,uv+o).r+texture(tDep,uv-o).r; } A/=9.; s/=9.; dc/=9.; }
+  s/=.9; float a=A.a, k=A.r/.6; dc=min(dc,.93); float dist=-log(1.-dc)*900.;
   float stone=smoothstep(520.,600.,dist)*smoothstep(HZ-.012,HZ+.004,uv.y); vec3 alb=mix(vec3(.66,.41,.225),vec3(.60,.44,.285),stone);
   vec3 sunC=vec3(3.1,1.42,.55)*mix(1.12,.50,dust), amb=mix(vec3(.235,.225,.32),vec3(.44,.27,.175),.25+dust*.62)*mix(.92,1.05,dust);
   // sand creeping over the ground, seen in perspective
   float dep=max(HZ-uv.y,.002); vec2 g=vec2((uv.x-.5)/dep,1./dep); float str=fbm(vec2(g.x*.55-uT*1.15,g.y*1.7+.25*snoise(vec2(g.x*.4-uT*.5,g.y*.8))),4); float cr=smoothstep(.02,.55,str)*(1.-stone)*smoothstep(0.,.05,dep)*uL;
+  float nd=smoothstep(.0,-.012,uv.y-yc0)*(1.-stone); float rp=(texture(tRip,uv).r*2.-1.)*nd;
+  // raking light: faces toward the sun catch it, lee sides fall into blue shade
+  float gz=(.35+.65*fbm(vec2(uv.x*2.3+3.,uv.y*7.),3)+.5)*nd; s=max(s*(1.+.75*rp),0.)+max(rp,0.)*.105*gz; k*=1.+.40*rp;
   vec3 land=alb*(s*sunC*(1.+.3*stone)+k*amb*(1.-.12*stone)); land+=alb*(sunC*(.05+.38*min(s,.6))+amb*.22)*cr;
   // air between: dust lit by the low sun
   vec3 air=skyAt(vec2(uv.x,HZ+.02),dust); float hz=1.-exp(-dist*mix(.00016,.00135,dust)); float roll=fbm(vec2(uv.x*3.2-uT*.021,(uv.y-HZ)*13.),4); hz=sat(hz*(1.+roll*.7*uL*smoothstep(60.,500.,dist))); hz=max(hz,smoothstep(1250.,1500.,dist)); land=mix(land,air*mix(.92,.86,dust),hz);
+  // crest lip, one grain layer thick, catching the sun
+  if(abs(uv.y-yc0)<.02){ float up0=(texture(tDep,uv+vec2(0.,.0014)).r+texture(tDep,uv+vec2(0.,.0024)).r+texture(tDep,uv+vec2(0.,.0034)).r)/3., lip=smoothstep(.0,.09,min(up0,.93)-dc)*smoothstep(.02,.0,abs(uv.y-yc0))*(1.-stone); land+=sunC*alb*lip*.20*(.6+.8*vnoise(vec2(uv.x*22.,3.))); }
   c=mix(c,land,a);
   // spindrift blown off the crest
   float yc=crest(uv.x)+.001, up=uv.y-yc; float n=fbm(vec2(uv.x*13.-uT*.62,up*70.+uT*.10-uv.x*4.),4), n2=vnoise(vec2(uv.x*7.-uT*.33,uT*.21)); float pl=smoothstep(-.12,.55,n)*exp(-max(up,0.)/(.004+.022*n2*uL))*smoothstep(-.003,.001,up)*smoothstep(.12,.7,n2);
-  c+=air*pl*.62*smoothstep(.02,1.,uL);
+  float sn=smoothstep(.05,.6,fbm(vec2(uv.x*34.-uT*1.5,up*330.+uv.x*9.),3))*exp(-max(up,0.)/.0055)*smoothstep(-.001,.001,up)*smoothstep(.25,.75,n2); c+=air*(pl*.62*smoothstep(.02,1.,uL)+sn*.42*smoothstep(.0,.5,uL));
   // slow veils in front of the pyramids
   float v=fbm(vec2(uv.x*2.1-uT*.030,uv.y*5.5+uT*.004),4); c=mix(c,air*.95,sat(smoothstep(-.05,.62,v)*exp(-abs(uv.y-.37)*8.)*.62*uL*uL));
   fragColor=vec4(c,1.); }`;
@@ -42,7 +55,8 @@ export default {
   post: { exposure: 1, bloom: .32, bloomThreshold: 1.05, vignette: .28 },
   async create(env) {
     const [sun, sky, dep, cam] = await Promise.all([env.texture('egypt/sun.webp'), env.texture('egypt/sky.webp'), env.texture('egypt/dep.webp', { srgb: false }), env.texture('egypt/camel.webp', { srgb: false })]);
-    const back = env.quad(COMP, { tSun: { value: sun }, tSky: { value: sky }, tDep: { value: dep }, uT: { value: 0 }, uL: { value: .5 } });
+    const rip = await env.bake({ frag: RIP, w: 1920, h: 1080, type: 'byte' });
+    const back = env.quad(COMP, { tRip: { value: rip }, tSun: { value: sun }, tSky: { value: sky }, tDep: { value: dep }, uT: { value: 0 }, uL: { value: .5 } });
     const C = critters(env, cam, 3, 2), herd = [], base = { x: -1, y: 0, h: H, grass: 0, rimDir: [-.006, .008], depthTex: dep, depth: .092 };
     for (let i = 0; i < N; i++) {
       const part = (cell, joints, far, o) => ({ m: C.add({ ...base, cell, joints, rimTop: cell > 2 ? .33 : 9, seed: i, order: 10 - i + o, dark: far ? [.03, .018, .013] : [.05, .028, .018], top: [.10, .055, .032], rim: far ? [.05, .02, .01] : [.42, .17, .06] }), s: C.add({ ...base, cell, joints, seed: i, order: -50, shear: [2.6, -.34], dark: [.10, .055, .045], shadow: .8 }) });

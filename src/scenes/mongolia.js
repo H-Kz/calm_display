@@ -31,7 +31,9 @@ vec4 lay(vec2 uv,float s,float ox,float hh,float ph){ float y=uv.y/hh; if(y>.985
 void main(){ float sh=cover(vec2((vUv.x-.5)*20.,16.)); vec3 k=mix(vec3(1.12,1.08,1.),vec3(.42,.49,.62),sh); vec4 b=lay(vUv,.93,.06,.19,3.), a=lay(vec2(1.-vUv.x,vUv.y),.8,.13,.15,0.);
   #define COL(v,y) mix(vec3(.075,.115,.024),mix(vec3(.34,.42,.11),vec3(.52,.43,.20),smoothstep(.030,.075,luma(v))),smoothstep(.002,.034,luma(v))*(.40+.60*smoothstep(.0,.12,y)))
   vec3 cb=COL(b.rgb,vUv.y)*k, ca=COL(a.rgb,vUv.y)*k*.88; vec4 o=vec4(cb*b.a,b.a); o=vec4(ca*a.a,a.a)+o*(1.-a.a); fragColor=o; }`;
-const DUST = `uniform vec4 uD[12]; uniform float uT; void main(){ float a=0.; vec2 p=vec2(vUv.x*16./9.,vUv.y); if(p.y<.17||p.y>.36) discard; for(int i=0;i<12;i++){ vec4 d=uD[i]; if(d.w<=0.) continue; vec2 q=(p-vec2(d.x*16./9.,d.y))/vec2(d.z*1.9,d.z); float r=dot(q,q); if(r<1.) a+=(1.-r)*(1.-r)*d.w; } a*=.45+.9*vnoise(vec2(p.x*30.+uT*.8,p.y*46.-uT*.5)); a=1.-exp(-a); fragColor=vec4(vec3(.60,.53,.38)*a,a); }`;
+// the gers again, over whatever passes behind them
+const GERF = COMMON + `void main(){ vec2 uv=vUv; if(uv.y<.25||uv.y>.335||uv.x>.5) discard; float d=texture(tDep,uv).r, t=400.*d/max(1.-d,.004); float gt=${EYE}/max((HZ-uv.y)*KY,.001); float m=smoothstep(.84,.78,t/gt)*step(t,130.); if(m<.01) discard; vec3 L=texture(tLand,uv).rgb; vec2 w=vec2((uv.x-.5)*KX,1.)*t; L*=mix(vec3(1.10,1.07,1.),vec3(.40,.47,.60),cover(w)*exp(-t*.00009))*1.32; fragColor=vec4(L*m,m); }`;
+const DUST = `uniform vec4 uD[12]; uniform float uT; void main(){ float a=0.; vec2 p=vec2(vUv.x*16./9.,vUv.y); if(p.y<.17||p.y>.36) discard; for(int i=0;i<12;i++){ vec4 d=uD[i]; if(d.w<=0.) continue; vec2 q=(p-vec2(d.x*16./9.,d.y))/vec2(d.z*4.6,d.z); float r=dot(q,q); if(r<1.) a+=(1.-r)*(1.-r)*d.w; } a*=.45+.9*vnoise(vec2(p.x*30.+uT*.8,p.y*46.-uT*.5)); a=1.-exp(-a); fragColor=vec4(vec3(.60,.53,.38)*a,a); }`;
 const at = (x, z) => [.5 + x / (z * KX), HZ - EYE / (z * KY)];
 // joints of the horse cell: hind far, hind near, fore near, fore far, neck, tail
 const HJ = [{ p: [.13, .29], d: [0, -1], s: .16, b: [.09, -.1, .185, .30] }, { p: [.235, .29], d: [0, -1], s: .16, b: [.19, -.1, .34, .30] }, { p: [.53, .29], d: [0, -1], s: .16, b: [.42, -.1, .57, .30] }, { p: [.65, .31], d: [.2, -1], s: .16, b: [.585, -.1, .84, .32] }, { p: [.68, .40], d: [1, -.1], s: .22, b: [.62, .2, 1.2, .8] }, { p: [.07, .46], d: [-.2, -1], s: .12, b: [-.2, -.2, .078, .50] }];
@@ -50,7 +52,11 @@ function gallop(c, ph, col = '#f2f2f2', dk = '#5a5552') {
   c.fillStyle = dk; c.beginPath(); c.moveTo(-.76, -.63); c.bezierCurveTo(-.60, -.72 + w, -.42, -.58 + w, -.20, -.36); c.lineTo(-.24, -.27); c.bezierCurveTo(-.40, -.38, -.52, -.50, -.76, -.56); c.fill();
   leg(.35, -.05, ph + .12, 1, 0); leg(-.29, .03, ph + .60, 0, 0); c.restore();
 }
-const NH = 13, herd = (i, R) => { const s = ((i * 7) % NH) / NH, z = 60 + 17 * (((i * 5) % NH) / NH), x = 46 + 34 * s + 4 * Math.sin(i * 3.1) - (R.t * (15.4 + .5 * Math.sin(i * 1.9))) + 1.2 * Math.sin(R.t * .7 + i * 2.2); return { x, z }; };
+const hs = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+// herd: one loose bunch behind the gers, denser in the middle, two foals
+const NH = 19, HORSE = Array.from({ length: NH }, (_, i) => ({ x: 25 * (.5 + .5 * Math.sign(hs(i, 1) - .5) * Math.pow(Math.abs(hs(i, 1) * 2 - 1), 1.3)) + 2 * hs(i, 5), z: 151 + 15 * hs(i, 2), k: i % 9 === 4 ? .68 : .88 + .22 * hs(i, 3), ph: hs(i, 4), v: 1.9 + .3 * hs(i, 6), c: Math.floor(hs(i, 7) * 7) }));
+const herd = (i, R) => { const h = HORSE[i]; return { x: 96 + h.x - R.t * 21.8 + 1.1 * Math.sin(R.t * (.5 + .3 * h.ph) + i * 2.2), z: h.z }; };
+const GERS = [[-.202, .040], [-.083, .032], [-.284, .030]];
 
 export default {
   id: 'mongolia', name: 'モンゴル草原', kind: 'hybrid', why: '積雲は実写の空がいちばん本物らしいので写真を使い、地形とゲルは立体計算で描いて焼き込み、距離情報を使って雲の影と風の波を実際の地面に沿って動かしている。',
@@ -70,20 +76,22 @@ export default {
     const mk = (i, z) => { const c = COATS[i % COATS.length]; return C.add({ cell: 0, joints: HJ, x: -1, y: 0, h: hh(z), dark: c.map(v => v * .55), top: c.map(v => v * 1.9), rim: [.07, .065, .045], rimDir: [-.004, .014], fog: [.42, .50, .56], fogAmt: .10, grass: .035, seed: i * 2.3 + 1, order: -z }); };
     const gz = GRAZE.map((g, i) => { const o = mk(g[3], g[1]), [x, y] = at(g[0], g[1]); o.place(x, y, hh(g[1])); o.u.uFlip.value = !!g[2]; return o; });
     const FR = 12, gal = env.paint(192 * 4, 192 * 3, (c, w, h) => { for (let i = 0; i < FR; i++) { c.save(); c.translate((i % 4 + .5) * 192, (Math.floor(i / 4) + .52) * 192); c.scale(84, 84); gallop(c, i / FR); c.restore(); } }, { sprite: true });
-    const run = Array.from({ length: NH }, (_, i) => ({ i, z: 60 + 17 * (((i * 5) % NH) / NH), s: env.sprite(gal, { frames: [4, 3], tint: COATS[i % COATS.length].map(v => v * 1.75 + .015), fog: [.42, .50, .56], fogAmt: .06 }) })).sort((a, b) => b.z - a.z);
+    const shTex = env.paint(128, 48, (c, w, h) => { c.translate(64, 24); c.scale(1, .32); const g = c.createRadialGradient(0, 0, 4, 0, 0, 62); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.65)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 62, 0, 7); c.fill(); }, { sprite: true });
+    const run = HORSE.map((H, i) => { const c = COATS[H.c], l = (c[0] + c[1] + c[2]) / 3; return { i, z: H.z, s: env.sprite(gal, { frames: [4, 3], tint: c.map(v => (l * .22 + v * .78) * (1.25 + .5 * hs(i, 8)) + .012), fog: [.44, .45, .36], fogAmt: .13 }), g: env.sprite(shTex, { tint: [.030, .045, .014] }) }; }).sort((a, b) => b.z - a.z);
+    const gers = env.quad(GERF, U, { transparent: true });
     // sheep and goats: tiny, painted, heads down
     const wool = env.paint(256, 128, (c, w, h) => { for (let k = 0; k < 2; k++) { c.save(); c.translate(k * 128, 0); c.fillStyle = '#2b2420'; for (const x of [38, 46, 78, 86]) c.fillRect(x, 74, 5, 30); const g = c.createLinearGradient(0, 30, 0, 90); g.addColorStop(0, k ? '#e9e2d2' : '#f1ebdd'); g.addColorStop(1, '#857b6b'); c.fillStyle = g; c.beginPath(); c.ellipse(64, 60, 34, 21, 0, 0, 7); c.fill(); for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(36 + i * 7, 46 + 5 * Math.sin(i * 2.2), 9, 0, 7); c.fill(); } c.fillStyle = k ? '#2a211c' : '#cfc4b0'; c.beginPath(); c.ellipse(103, k ? 74 : 86, 8, 13, k ? -.7 : -.25, 0, 7); c.fill(); c.restore(); } }, { sprite: true });
     const r = env.rng('flock'), flock = Array.from({ length: 46 }, (_, i) => { const a = i < 30 ? [20, 212] : [66, 262], z = a[1] + (r() - .5) * 46, x = a[0] + (r() + r() - 1) * 34, s = env.sprite(wool, { frames: [2, 1], tint: [1.25, 1.2, 1.1], fog: [.45, .53, .60], fogAmt: .08 }); return { s, x, z, k: r() * 9, f: r() < .24 ? 1 : 0, flip: r() < .5 }; }).filter(o => ![[-.202, .052], [-.083, .044], [-.284, .042], [.28, .034]].some(([q, w]) => Math.abs(o.x / o.z - q) < w && HZ - EYE / (o.z * KY) < (q > 0 ? .334 : .327))).sort((a, b) => b.z - a.z);
     return {
       update(f) {
-        const t = f.t, k = f.reduced ? .45 : 1; U.uT.value = t * k; U.uL.value = f.level; for (const q of [back, front]) { q.uniforms.uT.value = t * k; q.uniforms.uL.value = f.level; } dust.uniforms.uT.value = t;
+        const t = f.t, k = f.reduced ? .45 : 1; U.uT.value = t * k; U.uL.value = f.level; for (const q of [back, front, gers]) { q.uniforms.uT.value = t * k; q.uniforms.uL.value = f.level; } dust.uniforms.uT.value = t;
         for (const s of flock) { const [x, y] = at(s.x + 1.3 * Math.sin(t * .021 + s.k), s.z); s.s.set({ x, y: y + .30 * 1.7 / (s.z * KY), h: 1.7 / (s.z * KY), frame: s.f, flip: s.flip, alpha: 1 }); }
         gz.forEach((o, i) => { const up = Math.max(0, Math.sin(t * .09 + i * 2.1) - .72) * 3.4; o.bend(4, -.62 + .62 * Math.min(1, up) + .04 * Math.sin(t * .7 + i)); o.bend(5, .22 * Math.sin(t * 1.1 + i * 2) + .15 * f.level); });
         const R = f.rare; D.forEach(d => { d.w = 0; });
-        run.forEach(({ s, i }) => { if (!R) { s.set({ alpha: 0 }); return; } const q = herd(i, R), u = 1.5 / (q.z * KY), [x, y] = at(q.x, q.z), ph = (R.t * 2.05 + i * .37) % 1, S = Math.sin; s.set({ x, y: y + u * .60, h: u * 192 / 84, alpha: 1, frame: Math.floor(ph * FR) });
-          if (i < 12) { const [dx, dy] = at(q.x + 3.6, q.z); D[i].set(dx + .012, dy + .010, .030 + .010 * S(i * 2.7), .34 * Math.min(1, R.t) * Math.max(0, Math.min(1, (R.dur - R.t) * .7))); } });
+        for (const { s, g, i } of run) { if (!R) { s.set({ alpha: 0 }); g.set({ alpha: 0 }); continue; } const q = herd(i, R), H = HORSE[i], u = 1.5 * H.k / (q.z * KY), [x, y] = at(q.x, q.z), ph = (R.t * H.v + H.ph) % 1; s.set({ x, y: y + u * .60, h: u * 192 / 84, alpha: 1, frame: Math.floor(ph * FR) }); g.set({ x: x + u * .10, y: y - u * .01, h: u * .62, alpha: .62 }); }
+        if (R) for (let k = 0; k < 12; k++) { const [x, y] = at(96 + 4 + k * 4.4 - R.t * 21.8, 158 - 5 * Math.sin(k * 2.3)); D[k].set(x, .0015 + y + .0007 * k, .0095 + .0013 * k, .62 * Math.pow(1 - k / 12, .7)); }
       },
-      render(f, target) { back.render(target); for (const s of flock) s.s.render(target); if (f.rare) dust.render(target); C.render(target); if (f.rare) for (const o of run) o.s.render(target); front.render(target); },
+      render(f, target) { back.render(target); for (const s of flock) s.s.render(target); if (f.rare) { for (const o of run) o.g.render(target); for (const o of run) o.s.render(target); dust.render(target); gers.render(target); } C.render(target); front.render(target); },
     };
   },
   audio(a) {
@@ -96,6 +104,6 @@ export default {
   rares: [{ kind: 'horses', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {
     const v = f.level, t = f.t; for (let i = 0; i < 2; i++) { const q = ((t * .012 + i * .5) % 1.4) - .2; fx.glow(q, .82 + .06 * i, .26, [20, 34, 40], .20); } fx.shimmer(0, .72, 1, .28, .0006 + .0022 * v); fx.dust(10, [240, 240, 220], .05 + .08 * v);
-    if (f.rare) { const R = f.rare; for (let i = 0; i < NH; i++) { const q = herd(i, R), [x, y] = at(q.x, q.z); fx.glow(x + .03, 1 - y - .008, .03, [190, 170, 125], .16); fx.sprite(c => gallop(c, (R.t * 2.05 + i * .37) % 1, ['#5a3a26', '#7a5638', '#40302a', '#937650'][i % 4], '#2c1c13'), x, 1 - y - .018, .030, 1); } }
+    if (f.rare) { const R = f.rare; for (let i = 0; i < NH; i++) { const q = herd(i, R), [x, y] = at(q.x, q.z); if (GERS.some(([g, w]) => Math.abs(q.x / q.z - g) < w)) continue; fx.glow(x + .02, 1 - y - .003, .012, [190, 180, 140], .10); fx.sprite(c => gallop(c, (R.t * HORSE[i].v + HORSE[i].ph) % 1, ['#54443a', '#6b5a4a', '#423a36', '#857763'][i % 4], '#352d29'), x, 1 - y - .008, .0135 * HORSE[i].k, 1); } }
   } },
 };

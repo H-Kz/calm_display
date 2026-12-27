@@ -7,9 +7,10 @@ const MIME = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', json: 'a
 export const allIds = () => [...fs.readFileSync(S('scenes', 'index.js'), 'utf8').matchAll(/^import \w+ from '\.\/(\w+)\.js'/gm)].map(m => m[1]);
 export const tempDir = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'calm-' + process.pid + '-')); return d; };
 
-function plugin({ only, ui, warn }) {
+function plugin({ only, ui, warn, stripGuards }) {
   const reg = allIds(), extra = (only || []).filter(id => !reg.includes(id));
   return { name: 'calm', setup(b) {
+    if (stripGuards) b.onLoad({ filter: /[\\/]src[\\/]scenes[\\/].*\.js$/ }, a => ({ loader: 'js', contents: fs.readFileSync(a.path, 'utf8').replace(/(?:env\.)?signal\.throwIfAborted\(\);?/g, '').replace(/if \((?:env\.)?signal\.aborted\) return;/g, '') })); // tools/abort.mjs
     b.onResolve({ filter: /^calm:extra$/ }, () => ({ path: 'extra', namespace: 'calm' }));
     b.onLoad({ filter: /^extra$/, namespace: 'calm' }, () => ({ resolveDir: S('scenes'), contents: extra.map((id, i) => `import s${i} from './${id}.js';`).join('\n') + `\nexport default [${extra.map((_, i) => 's' + i)}];` }));
     b.onResolve({ filter: /^\.\/\w+\.js$/ }, a => { // registry entries: skip missing or unrequested scenes
@@ -30,11 +31,11 @@ export async function readDefs(only, tmp, warn = console.warn) {
   return (await import(pathToFileURL(out).href)).scenes;
 }
 
-export async function buildHtml({ only = null, ui = true, dev = false, out, warn = m => console.warn('WARN ' + m), banner = '' }) {
+export async function buildHtml({ only = null, ui = true, dev = false, out, warn = m => console.warn('WARN ' + m), banner = '', stripGuards = false }) {
   const tmp = tempDir();
   try {
     if (only) for (const id of only) if (!fs.existsSync(S('scenes', id + '.js'))) throw new Error('no such scene file: src/scenes/' + id + '.js');
-    const js = await esbuild.build({ entryPoints: [S('main.js')], bundle: true, format: 'iife', target: 'chrome110', minify: !dev, charset: 'utf8', write: false, legalComments: dev ? 'none' : 'eof', logLevel: 'error', plugins: [plugin({ only, ui, warn })] });
+    const js = await esbuild.build({ entryPoints: [S('main.js')], bundle: true, format: 'iife', target: 'chrome110', minify: !dev, charset: 'utf8', write: false, legalComments: dev ? 'none' : 'eof', logLevel: 'error', plugins: [plugin({ only, ui, warn, stripGuards })] });
     const defs = await readDefs(only, tmp);
     const tag = name => { const file = A(...name.split('/')); if (!fs.existsSync(file)) { warn('asset missing: ' + name); return ''; }
       return `<script type="text/plain" id="asset:${name}" data-mime="${MIME[name.split('.').pop()] || MIME.bin}">${fs.readFileSync(file).toString('base64')}</script>`; };

@@ -39,9 +39,10 @@ void main(){ vUv=uv; if(uWorld){ gl_Position=projectionMatrix*modelViewMatrix*ve
   vS=gl_Position.xy/gl_Position.w*.5+.5; }`;
 
 export function createEnv({ renderer, tier, def }) {
-  const ac = new AbortController(), signal = ac.signal, tracked = new Set(), pendingTex = new Set(), passes = [];
+  const ac = new AbortController(), signal = ac.signal, tracked = new Set(), pendingTex = new Set(), passes = []; let done = false;
   const check = () => { if (signal.aborted) throw abortErr(); };
-  const track = x => { if (signal.aborted) disposeAny(x); else tracked.add(x); return x; };
+  // after an abort create() may still run to its next await, so keep tracking until the one final dispose
+  const track = x => { if (done) disposeAny(x); else tracked.add(x); return x; };
 
   const env = {
     THREE, renderer, tier, rng, track, signal, glsl: GLSL, id: def.id,
@@ -143,8 +144,8 @@ export function createEnv({ renderer, tier, def }) {
   return {
     env, passes,
     abort() { ac.abort(); },
-    dispose() { ac.abort(); const seen = new Set(); for (const x of [...tracked].reverse()) disposeAny(x, seen); tracked.clear(); pendingTex.clear(); },
+    dispose() { if (done) return; done = true; ac.abort(); const seen = new Set(); for (const x of [...tracked].reverse()) disposeAny(x, seen); tracked.clear(); pendingTex.clear(); },
     // upload textures one per frame slot, so the first visible frame does not hitch
-    async upload() { for (const t of pendingTex) { check(); if (t.image) renderer.initTexture(t); await sleep(0); } pendingTex.clear(); },
+    async upload() { for (const t of pendingTex) { check(); if (t.image) renderer.initTexture(t); await sleep(0); } check(); pendingTex.clear(); },
   };
 }
