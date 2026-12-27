@@ -72,6 +72,7 @@ class Engine {
       setBrightness(v) { if (E.dim) E.dim.style.opacity = ((1 - Math.max(0, Math.min(1, v))) * .84).toFixed(3); },
       audio: { unlock: () => E.audio.unlock(), setVolume: v => E.audio.setVolume(v), get unlocked() { return E.audio.unlocked; } },
       on(ev, fn) { (E.listeners[ev] ??= new Set()).add(fn); return () => E.listeners[ev].delete(fn); }, setPaused(b) { E.userPaused = !!b; E.applyPause(); },
+      get touchable() { return E.touchable; }, touch: (x, y, phase) => E.touch(x, y, phase),
     };
   }
   emit(ev, ...a) { for (const fn of this.listeners[ev] || []) try { fn(...a); } catch (e) { console.error(e); } }

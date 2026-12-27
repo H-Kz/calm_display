@@ -123,7 +123,15 @@ Three.js — MIT License, Copyright three.js authors.
 | ラベンダー畑 | 遠くの丘の標高データ (3D Elevation Program) | [U.S. Geological Survey](https://www.usgs.gov/3d-elevation-program) | Public Domain |
 | 棚田 | 空 (citrus_orchard_puresky) | [Poly Haven](https://polyhaven.com/a/citrus_orchard_puresky) | CC0 |
 | アイスランド黒砂浜 | 曇り空 (Kloofendal Overcast HDRI, Greg Zaal) | [Poly Haven](https://polyhaven.com/a/kloofendal_overcast) | CC0 |
-| アイスランド黒砂浜 | 岩肌の質感 (Rock Face 03 / Rock Boulder Dry) | [Poly Haven](https://polyhaven.com/a/rock_face_03) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: rock_face_03 | [Poly Haven](https://polyhaven.com/a/rock_face_03) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: rock_face_02 | [Poly Haven](https://polyhaven.com/a/rock_face_02) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: cliff_side | [Poly Haven](https://polyhaven.com/a/cliff_side) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: namaqualand_cliff_01 | [Poly Haven](https://polyhaven.com/a/namaqualand_cliff_01) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: namaqualand_cliff_02 | [Poly Haven](https://polyhaven.com/a/namaqualand_cliff_02) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: namaqualand_boulder_03 | [Poly Haven](https://polyhaven.com/a/namaqualand_boulder_03) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: namaqualand_boulder_04 | [Poly Haven](https://polyhaven.com/a/namaqualand_boulder_04) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: namaqualand_boulder_05 | [Poly Haven](https://polyhaven.com/a/namaqualand_boulder_05) | CC0 |
+| アイスランド黒砂浜 | 岩の質感と形: coast_rocks_05 | [Poly Haven](https://polyhaven.com/a/coast_rocks_05) | CC0 |
 | エジプト砂漠 | ラクダのシルエット (Camelus dromedarius, Katy Lawler) | [PhyloPic](https://www.phylopic.org/images/93c5e5b0-6606-4e10-97e8-699156c57042) | CC0 1.0 |
 | モンゴル草原 | 積雲の空 (Rosendal Plains 2 HDRI, Greg Zaal) | [Poly Haven](https://polyhaven.com/a/rosendal_plains_2) | CC0 |
 | モンゴル草原 | 草の質感 (Horn-Koppe Spring HDRI) | [Poly Haven](https://polyhaven.com/a/horn-koppe_spring) | CC0 |
