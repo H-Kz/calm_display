@@ -44,9 +44,19 @@ void main(){ vec2 uv=vUv; vec2 p=vec2((uv.x-SUN.x)*16./9.,uv.y-SUN.y); float r=l
   float v=fbm(vec2(uv.x*2.1-uT*.030,uv.y*5.5+uT*.004),4); c=mix(c,air*.95,sat(smoothstep(-.05,.62,v)*exp(-abs(uv.y-.37)*8.)*.62*uL*uL));
   fragColor=vec4(c,1.); }`;
 // one camel = far legs, body, near legs. Pacing gait: both legs of a side swing together, as real camels do.
-const HIND = [{ p: [.19, .47], d: [0, -1], s: .07 }, { p: [.115, .25], d: [.05, -1], s: .05 }], FORE = [{ p: [.60, .46], d: [0, -1], s: .06 }, { p: [.525, .25], d: [-.1, -1], s: .05 }];
-const N = 5, H = .064, BODY = [1, 0, 2, 0, 1];
-const leg = (ph, rest) => { ph -= Math.floor(ph); const A = .30; if (ph < .62) return [A - 2 * A * ph / .62 - rest, 0]; const q = (ph - .62) / .38; return [-A + 2 * A * (q * q * (3 - 2 * q)) - rest, -.62 * Math.sin(Math.PI * q)]; };
+// Joints: hoof, knee, hip. Two-bone IK puts the ankle on a point fixed to the ground for the whole stance, so feet neither slide nor bend.
+const LEG = { H: { hip: [.195, .52], knee: [.115, .25], ank: [.150, .075], mid: .165 }, F: { hip: [.60, .52], knee: [.518, .25], ank: [.503, .075], mid: .560 } };
+const JO = L => [{ p: L.ank, d: [0, -1], s: .035 }, { p: L.knee, d: [L.ank[0] - L.knee[0], L.ank[1] - L.knee[1]], s: .045 }, { p: L.hip, d: [L.knee[0] - L.hip[0], L.knee[1] - L.hip[1]], s: .06 }], HIND = JO(LEG.H), FORE = JO(LEG.F);
+const N = 5, H = .064, BODY = [1, 0, 2, 0, 1], DUTY = .62, STEP = .50, SLOPE = .022 / .45 * 9 / 16; // stride length and ground slope in cell units
+for (const L of Object.values(LEG)) { const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), g = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]); L.l1 = d(L.hip, L.knee); L.l2 = d(L.knee, L.ank); L.a1 = g(L.hip, L.knee); L.a2 = g(L.knee, L.ank); L.bend = L === LEG.H ? 1 : -1; } // hock points back, fore knee points forward
+// ph = cycle 0..1, down = how far the hip has sunk. Returns [ankle, knee, hip] angles.
+const leg = (L, ph, down) => {
+  ph -= Math.floor(ph); const T = STEP * DUTY; let x, y = 0, pitch = 0;
+  if (ph < DUTY) { x = T * (.5 - ph / DUTY); const e = Math.max(0, (ph / DUTY - .80) / .2); pitch = -.42 * e * e; y = .020 * e * e; }
+  else { const q = (ph - DUTY) / (1 - DUTY), e = q * q * (3 - 2 * q); x = T * (e - .5); y = .020 * (1 - q) * (1 - q) + .060 * Math.sin(Math.PI * q); pitch = -.42 * (1 - q) * Math.cos(q * 1.2) - .25 * Math.sin(Math.PI * q); }
+  const fx = L.mid + x - L.hip[0], fy = L.ank[1] + x * SLOPE + y + down - L.hip[1], d = Math.min(Math.hypot(fx, fy), (L.l1 + L.l2) * .9995), base = Math.atan2(fy, fx), c = Math.acos(Math.max(-1, Math.min(1, (L.l1 * L.l1 + d * d - L.l2 * L.l2) / (2 * L.l1 * d))));
+  const t1 = base - L.bend * c, kx = L.l1 * Math.cos(t1), ky = L.l1 * Math.sin(t1), t2 = Math.atan2(d * Math.sin(base) - ky, d * Math.cos(base) - kx), a = t1 - L.a1, w = t2 - L.a2; return [pitch - w, w - a, a];
+};
 const track = (i, R) => { const x = .455 + .148 * R.p + .05 * (R.seed - .5) - i * .0475 + .2; return { x, y: .2635 + .022 * (x - .35) / .45 }; };
 
 export default {
@@ -68,10 +78,12 @@ export default {
       update(f) {
         const u = back.uniforms; u.uT.value = f.t; u.uL.value = f.level; const R = f.rare; if (!R) return; const al = Math.min(1, R.p * 5, (1 - R.p) * 5), S = al * al * (3 - 2 * al), D = .03 + .75 * (f.level * f.level * .55 + f.level * .45);
         herd.forEach((c, i) => {
-          const q = track(i, R), sc = 1 + .05 * Math.sin(i * 5.1), ph = R.t / 1.32 + i * .37, bob = .010 * Math.sin(ph * 12.566), pts = [[c.farH, leg(ph + .5, -.05), 1], [c.farF, leg(ph + .40, -.21), 1], [c.nearH, leg(ph, -.05), 0], [c.nearF, leg(ph - .10, -.21), 0]];
-          const put = (o, dx) => { for (const m of [o.m, o.s]) m.place(q.x + dx * H, q.y, H * sc); o.m.u.uAlpha.value = S; o.s.u.uAlpha.value = S * (1 - .75 * D); o.m.color('uFog', [.72, .38, .18]); o.m.u.uFogAmt.value = -.0 + .32 * D; };
-          for (const [o, l, far] of pts) { put(o, far ? .012 : 0); for (const m of [o.m, o.s]) { m.bend(0, l[0]); m.bend(1, l[1]); } }
-          put(c.body, 0); for (const m of [c.body.m, c.body.s]) { m.bend(0, .05 * Math.sin(ph * 12.566 + 1)); m.u.uPlace.value.y += bob * H; }
+          const q = track(i, R), sc = 1 + .05 * Math.sin(i * 5.1), h = H * sc, ph = (q.x - track(i, { p: 0, seed: R.seed }).x) / (h * 9 / 16) / STEP + i * .37, sink = .022 + .005 * Math.cos(ph * 12.566);
+          // far and near side half a cycle apart, fore leg just behind the hind leg of its side
+          const pts = [[c.farH, leg(LEG.H, ph + .5, sink), 1], [c.farF, leg(LEG.F, ph + .42, sink), 1], [c.nearH, leg(LEG.H, ph, sink), 0], [c.nearF, leg(LEG.F, ph - .08, sink), 0]];
+          const put = (o, dx) => { for (const m of [o.m, o.s]) m.place(q.x + dx * H, q.y - sink * h, h); o.m.u.uAlpha.value = S; o.s.u.uAlpha.value = S * (1 - .75 * D); o.m.color('uFog', [.72, .38, .18]); o.m.u.uFogAmt.value = -.0 + .32 * D; };
+          for (const [o, l, far] of pts) { put(o, far ? .012 : 0); for (const m of [o.m, o.s]) l.forEach((a, j) => m.bend(j, a)); }
+          put(c.body, 0); for (const m of [c.body.m, c.body.s]) m.bend(0, .05 * Math.sin(ph * 12.566 + 1));
         });
       },
       render(f, target) { back.render(target); if (f.rare) C.render(target); },
@@ -86,12 +98,12 @@ export default {
   rares: [{ kind: 'caravan', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {
     const v = f.level; fx.glow(SX, 1 - SY, .45, [255, 170, 90], .22 - .12 * v); fx.mist(.62, .22, [226, 160, 104], .5 * v); fx.mist(.8, .12, [232, 170, 112], .28 * v); fx.dust(4 + 10 * v, [255, 205, 150], .14);
-    if (f.rare) { const R = f.rare, al = Math.min(1, R.p * 5, (1 - R.p) * 5); for (let i = 0; i < N; i++) { const q = track(i, R), k = R.t * 4.7 + i; fx.sprite(c => camel2d(c, k, i), q.x, 1 - q.y - H / 2, H, al); } }
+    if (f.rare) { const R = f.rare, al = Math.min(1, R.p * 5, (1 - R.p) * 5); for (let i = 0; i < N; i++) { const q = track(i, R), k = (q.x - track(i, { p: 0, seed: R.seed }).x) / (H * 9 / 16) / STEP + i * .37; fx.sprite(c => camel2d(c, k, i), q.x, 1 - q.y - H / 2, H, al); } }
   } },
 };
 function camel2d(c, k, i) { // simple version for the no-WebGL mode, unit = height, origin centre
   c.strokeStyle = c.fillStyle = '#4a2c1e'; c.lineCap = 'round'; c.lineWidth = .045;
-  for (const [x, o] of [[-.27, 0], [-.25, 3.14], [.09, .5], [.11, 3.6]]) { const s = Math.sin(k + o) * .12; c.beginPath(); c.moveTo(x, .02); c.lineTo(x + s * .4 - .02, .24); c.lineTo(x + s, .47); c.stroke(); }
+  for (const [x, o, b] of [[-.27, .5, -.03], [.11, .42, .03], [-.25, 0, -.03], [.09, .92, .03]]) { let q = k + o; q -= Math.floor(q); const T = STEP * DUTY, w = Math.max(0, (q - DUTY) / (1 - DUTY)), s = q < DUTY ? T * (.5 - q / DUTY) : T * (w * w * (3 - 2 * w) - .5), u = .06 * Math.sin(Math.PI * w); c.beginPath(); c.moveTo(x, .02); c.lineTo(x + s * .45 + b, .25 - u * .5); c.lineTo(x + s, .47 - u); c.stroke(); }
   c.beginPath(); c.moveTo(-.36, .02); c.quadraticCurveTo(-.34, -.13, -.2, -.17); c.quadraticCurveTo(-.09, -.42, .02, -.18); c.quadraticCurveTo(.18, -.18, .24, -.06); c.quadraticCurveTo(.31, -.04, .33, -.2); c.quadraticCurveTo(.35, -.25, .47, -.21); c.quadraticCurveTo(.47, -.15, .4, -.15); c.quadraticCurveTo(.36, .08, .15, .08); c.quadraticCurveTo(-.05, .15, -.36, .06); c.closePath(); c.fill();
   if (i % 2 === 0) { c.fillStyle = '#7a6a5c'; c.beginPath(); c.ellipse(-.05, -.36, .07, .14, .1, 0, 6.3); c.fill(); }
 }

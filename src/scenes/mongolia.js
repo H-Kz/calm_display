@@ -16,7 +16,7 @@ void main(){ vec2 uv=vUv; vec4 L0=texture(tLand,uv); float d=texture(tDep,uv).r,
   float sx=(uv.x-.5)*2., el=atan((uv.y-HZ)*1.125+.012,sqrt(1.+sx*sx*.55))*57.2958; vec2 su=vec2(.77+atan(sx)*.1591549-uT*.000105,clamp((el+1.6)/37.,.003,.997)); vec3 c=texture(tSky,su).rgb; c=pow(c,vec3(1.12))*1.12; c=mix(c,AIR,.62*exp(-max(el,0.)*.24));
   float near=smoothstep(190.,30.,t), g=gust(w); float amp=(.0010+.0042*uL)*smoothstep(.30,.0,uv.y);
   vec2 tu=vec2(uv.x,uv.y/.335); tu.x+=(g*.8+.35*snoise(vec2(w.x*.55-uT*1.5,w.y*.35)))*amp; float turf=tu.y<1.?texture(tTurf,vec2(tu.x,min(tu.y,.995))).r:.376; turf=pow(turf/.376,1.35); 
-  vec3 L=L0.rgb; float ger=smoothstep(.02,.10,L.b-L.g*.62)*step(60.,t)*step(t,200.); // felt, not grass
+  vec3 L=L0.rgb; float ger=smoothstep(.02,.10,L.b-L.g*.62); ger=max(ger,smoothstep(1.32,1.6,L.r/max(L.g,.001)))*step(60.,t)*step(t,200.); // felt and painted wood, not grass
   float tf=mix(1.,turf,smoothstep(420.,60.,t)*.85*(1.-ger)); L*=mix(1.,tf,1.); 
   // grass turning its pale side as the gust passes
   float wv=smoothstep(.02,.42,g)-.45*smoothstep(0.,-.4,g); L*=1.+wv*(.12+.62*uL)*(1.-ger)*exp(-t*.0011)*vec3(1.05,1.,.78);
@@ -37,27 +37,34 @@ void main(){ float sh=cover(vec2((vUv.x-.5)*20.,16.)); vec3 k=mix(vec3(1.12,1.08
 const GERF = COMMON + `void main(){ vec2 uv=vUv; if(uv.y<.25||uv.y>.335||uv.x>.5) discard; float d=texture(tDep,uv).r, t=400.*d/max(1.-d,.004); float gt=${EYE}/max((HZ-uv.y)*KY,.001); float m=smoothstep(.84,.78,t/gt)*step(t,130.); if(m<.01) discard; vec3 L=texture(tLand,uv).rgb; vec2 w=vec2((uv.x-.5)*KX,1.)*t; L*=mix(vec3(1.10,1.07,1.),vec3(.40,.47,.60),cover(w)*exp(-t*.00009))*1.32; fragColor=vec4(L*m,m); }`;
 const DUST = `uniform vec4 uD[12]; uniform float uT; void main(){ float a=0.; vec2 p=vec2(vUv.x*16./9.,vUv.y); if(p.y<.17||p.y>.36) discard; for(int i=0;i<12;i++){ vec4 d=uD[i]; if(d.w<=0.) continue; vec2 q=(p-vec2(d.x*16./9.,d.y))/vec2(d.z*4.6,d.z); float r=dot(q,q); if(r<1.) a+=(1.-r)*(1.-r)*d.w; } a*=.45+.9*vnoise(vec2(p.x*30.+uT*.8,p.y*46.-uT*.5)); a=1.-exp(-a); fragColor=vec4(vec3(.60,.53,.38)*a,a); }`;
 const at = (x, z) => [.5 + x / (z * KX), HZ - EYE / (z * KY)];
-// joints of the horse cell: hind far, hind near, fore near, fore far, neck, tail
-const HJ = [{ p: [.13, .29], d: [0, -1], s: .16, b: [.09, -.1, .185, .30] }, { p: [.235, .29], d: [0, -1], s: .16, b: [.19, -.1, .34, .30] }, { p: [.53, .29], d: [0, -1], s: .16, b: [.42, -.1, .57, .30] }, { p: [.65, .31], d: [.2, -1], s: .16, b: [.585, -.1, .84, .32] }, { p: [.68, .40], d: [1, -.1], s: .22, b: [.62, .2, 1.2, .8] }, { p: [.07, .46], d: [-.2, -1], s: .12, b: [-.2, -.2, .078, .50] }];
+// grazing horse: legs planted; neck and tail (own cell) are the only joints
+const NECK = { p: [.68, .40], d: [1, -.1], s: .22, b: [.68, -.2, 1.4, .9] }, TAIL = { p: [.085, .47], d: [-.1, -1], s: .22 };
 const COATS = [[.10, .050, .024], [.17, .095, .045], [.045, .028, .020], [.24, .165, .09], [.075, .040, .024], [.33, .29, .23], [.13, .062, .028]];
 const GRAZE = [[21, 128, 1, 0], [25.5, 134, 0, 3], [30, 126, 1, 1], [38, 141, 1, 4], [17, 150, 0, 6]];
-// horse at a gallop heading left; ph = stride 0..1; unit = 1.5 m, origin mid body, hooves near y=.64
+// horse at a gallop heading left; ph = stride 0..1; unit = 1.5 m, origin mid body, hooves on y=.64.
+// Every leg is solved by two-bone IK: during its short contact (DUTY of the stride) the hoof stays on one ground point while the body travels.
+const DUTY = .15, REACH = .70, STRIDE = REACH / DUTY, GROUND = .64;
 function gallop(c, ph, col = '#f2f2f2', dk = '#5a5552') {
-  const T = 6.2832, S = Math.sin, bob = .03 * S(ph * T + 1), pit = .055 * S(ph * T + 2.2); c.save(); c.translate(0, bob); c.rotate(pit); c.lineCap = 'round'; c.lineJoin = 'round';
-  const leg = (hx, hy, q, hind, far) => { const a = (hind ? .60 : .68) * Math.cos(q * T) + (hind ? .02 : .06), f = 1.35 * Math.max(0, -S(q * T + .25)), kx = hx - .30 * S(a), ky = hy + .30 * Math.cos(a), b = a - f - (hind ? .10 : 0), fx = kx - .32 * S(b), fy = ky + .32 * Math.cos(b); c.globalAlpha = 1;
-    c.strokeStyle = c.fillStyle = far ? dk : col; const n = hind ? .115 : .085, px = Math.cos(a), py = S(a); c.beginPath(); c.moveTo(hx - n * px, hy - n * py); c.lineTo(hx + n * px, hy + n * py); c.lineTo(kx + .036 * px, ky + .036 * py); c.lineTo(kx - .036 * px, ky - .036 * py); c.fill(); c.strokeStyle = dk; c.lineWidth = .058; c.beginPath(); c.moveTo(kx, ky); c.lineTo(fx, fy); c.stroke(); c.lineWidth = .075; c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx - .035 * Math.cos(b), fy + .02); c.stroke(); };
-  leg(.33, -.02, ph, 1, 1); leg(-.27, .04, ph + .47, 0, 1);
+  const T = 6.2832, S = Math.sin, bob = .018 * S(ph * T + 1), pit = .045 * S(ph * T + 2.2), cp = Math.cos(pit), sp = S(pit); c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  const leg = (x0, y0, q, hind, far) => {
+    q -= Math.floor(q); const hx = x0 * cp - y0 * sp, hy = x0 * sp + y0 * cp + bob, L = hind ? .372 : .341; let x, y = GROUND - .025, hoof = 0;
+    if (q < DUTY) x = REACH * (q / DUTY - .5); else { const s = (q - DUTY) / (1 - DUTY), e = s * s * (3 - 2 * s); x = REACH * (.5 - e) + (hind ? -.05 : -.10) * S(Math.PI * s) * S(Math.PI * s); y -= (hind ? .24 : .30) * Math.pow(S(Math.PI * Math.min(1, s * 1.08)), 1.2); hoof = 1.1 * S(Math.PI * s) * (1 - s); }
+    const fx0 = x0 + x + (hind ? -.02 : 0), dx = fx0 - hx, dy = y - hy, d = Math.min(Math.hypot(dx, dy), 2 * L * .999), a = Math.atan2(dx, dy), b = Math.acos(d / (2 * L)) * (hind ? 1 : -1), kx = hx + L * S(a + b), ky = hy + L * Math.cos(a + b), fx = hx + d * S(a), fy = hy + d * Math.cos(a);
+    c.strokeStyle = c.fillStyle = far ? dk : col; const n = hind ? .115 : .085, px = Math.cos(a + b), py = -S(a + b); c.beginPath(); c.moveTo(hx - n * px, hy - n * py); c.lineTo(hx + n * px, hy + n * py); c.lineTo(kx + .036 * px, ky + .036 * py); c.lineTo(kx - .036 * px, ky - .036 * py); c.fill(); c.strokeStyle = dk; c.lineWidth = .056; c.beginPath(); c.moveTo(kx, ky); c.lineTo(fx, fy); c.stroke(); c.lineWidth = .07; c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx - .035 * Math.cos(hoof), fy + .012 + .035 * S(hoof)); c.stroke();
+  };
+  leg(.33, -.02, ph, 1, 1); leg(-.27, .04, ph + .55, 0, 1); c.save(); c.translate(0, bob); c.rotate(pit);
   const w = .05 * S(ph * T); c.fillStyle = dk; c.beginPath(); c.moveTo(.42, -.24); c.bezierCurveTo(.58, -.33, .78, -.20 + w, 1.02, .02 + w); c.bezierCurveTo(.88, -.02 + w, .66, -.08, .46, -.15); c.fill();
   const g = c.createLinearGradient(0, -.4, 0, .2); g.addColorStop(0, col); g.addColorStop(.55, col); g.addColorStop(1, dk); c.fillStyle = g;
   c.beginPath(); c.moveTo(-.24, -.29); c.bezierCurveTo(-.08, -.22, .10, -.24, .26, -.29); c.bezierCurveTo(.40, -.31, .49, -.20, .47, -.04); c.bezierCurveTo(.44, .10, .26, .06, .14, .09); c.bezierCurveTo(-.04, .16, -.22, .18, -.34, .12); c.bezierCurveTo(-.47, .04, -.48, -.06, -.52, -.16); c.bezierCurveTo(-.57, -.28, -.62, -.34, -.69, -.36); c.lineTo(-.76, -.60); c.bezierCurveTo(-.58, -.60, -.40, -.42, -.24, -.29); c.fill();
   c.fillStyle = col; c.beginPath(); c.moveTo(-.68, -.62); c.lineTo(-.79, -.60); c.lineTo(-.99, -.33); c.quadraticCurveTo(-1.02, -.25, -.93, -.25); c.lineTo(-.77, -.36); c.quadraticCurveTo(-.66, -.36, -.62, -.46); c.fill(); c.beginPath(); c.moveTo(-.76, -.60); c.lineTo(-.735, -.71); c.lineTo(-.69, -.60); c.fill();
   c.fillStyle = dk; c.beginPath(); c.moveTo(-.76, -.63); c.bezierCurveTo(-.60, -.72 + w, -.42, -.58 + w, -.20, -.36); c.lineTo(-.24, -.27); c.bezierCurveTo(-.40, -.38, -.52, -.50, -.76, -.56); c.fill();
-  leg(.35, -.05, ph + .12, 1, 0); leg(-.29, .03, ph + .60, 0, 0); c.restore();
+  c.restore(); leg(.35, -.02, ph + .90, 1, 0); leg(-.29, .04, ph + .42, 0, 0); c.restore();
 }
 const hs = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 // herd: one loose bunch behind the gers, denser in the middle, two foals
-const NH = 19, HORSE = Array.from({ length: NH }, (_, i) => ({ x: 25 * (.5 + .5 * Math.sign(hs(i, 1) - .5) * Math.pow(Math.abs(hs(i, 1) * 2 - 1), 1.3)) + 2 * hs(i, 5), z: 151 + 15 * hs(i, 2), k: i % 9 === 4 ? .68 : .88 + .22 * hs(i, 3), ph: hs(i, 4), v: 1.9 + .3 * hs(i, 6), c: Math.floor(hs(i, 7) * 7) }));
-const herd = (i, R) => { const h = HORSE[i]; return { x: 96 + h.x - R.t * 21.8 + 1.1 * Math.sin(R.t * (.5 + .3 * h.ph) + i * 2.2), z: h.z }; };
+const NH = 19, HORSE = Array.from({ length: NH }, (_, i) => ({ x: 21 * (.5 + .5 * Math.sign(hs(i, 1) - .5) * Math.pow(Math.abs(hs(i, 1) * 2 - 1), 1.3)) + 2 * hs(i, 5), z: 151 + 15 * hs(i, 2), k: i % 9 === 4 ? .68 : .88 + .22 * hs(i, 3), ph: hs(i, 4), c: Math.floor(hs(i, 7) * 7) }));
+const SPEED = 17.6, DUR = 11.5; // m/s; the stride phase comes from the distance run, so contact always matches the ground speed
+const herd = (i, R) => { const h = HORSE[i], x = 93 + h.x - R.t * SPEED + 1.1 * Math.sin(R.t * (.5 + .3 * h.ph) + i * 2.2); return { x, z: h.z, ph: (((h.ph - x / (STRIDE * 1.5 * h.k)) % 1) + 1) % 1, a: Math.min(1, (DUR - R.t) * 1.6) }; };
 const GERS = [[-.202, .040], [-.083, .032], [-.284, .030]];
 
 export default {
@@ -74,12 +81,12 @@ export default {
     const depF = await env.bake({ frag: DEPF, w: 1920, h: 1080, uniforms: { tD: { value: dep } } });
     const U = { tSky: { value: sky }, tLand: { value: land }, tDep: { value: depF }, tTurf: { value: turf }, tG: { value: grass }, uT: { value: 0 }, uL: { value: .5 } };
     const back = env.quad(COMP, U), front = env.quad(GRASS, U, { transparent: true }), D = Array.from({ length: 12 }, () => new THREE.Vector4()), dust = env.quad(DUST, { uD: { value: D }, uT: { value: 0 } }, { transparent: true });
-    const C = critters(env, horse, 1, 1), hh = z => 1.45 / .56 / (z * KY);
-    const mk = (i, z) => { const c = COATS[i % COATS.length]; return C.add({ cell: 0, joints: HJ, x: -1, y: 0, h: hh(z), dark: c.map(v => v * .55), top: c.map(v => v * 1.9), rim: [.07, .065, .045], rimDir: [-.004, .014], fog: [.42, .50, .56], fogAmt: .10, grass: .035, seed: i * 2.3 + 1, order: -z }); };
-    const gz = GRAZE.map((g, i) => { const o = mk(g[3], g[1]), [x, y] = at(g[0], g[1]); o.place(x, y, hh(g[1])); o.u.uFlip.value = !!g[2]; return o; });
-    const FR = 12, gal = env.paint(192 * 4, 192 * 3, (c, w, h) => { for (let i = 0; i < FR; i++) { c.save(); c.translate((i % 4 + .5) * 192, (Math.floor(i / 4) + .52) * 192); c.scale(84, 84); gallop(c, i / FR); c.restore(); } }, { sprite: true });
+    const C = critters(env, horse, 2, 1), hh = z => 1.45 / .56 / (z * KY);
+    const mk = (i, z) => { const c = COATS[i % COATS.length]; return C.group({ parts: [{ cell: 0, joints: [NECK] }, { cell: 1, joints: [TAIL] }], breath: [.28, .5], x: -1, y: 0, h: hh(z), dark: c.map(v => v * .55), top: c.map(v => v * 1.9), rim: [.07, .065, .045], rimDir: [-.004, .014], fog: [.42, .50, .56], fogAmt: .10, grass: .035, seed: i * 2.3 + 1, order: -z }); };
+    const gz = GRAZE.map((g, i) => { const o = mk(g[3], g[1]), [x, y] = at(g[0], g[1]); o.place(x, y, hh(g[1])); o.set('uFlip', !!g[2]); return o; });
+    const FR = 24, gal = env.paint(192 * 6, 192 * 4, (c, w, h) => { for (let i = 0; i < FR; i++) { c.save(); c.translate((i % 6 + .5) * 192, (Math.floor(i / 6) + .52) * 192); c.scale(84, 84); gallop(c, i / FR); c.restore(); } }, { sprite: true });
     const shTex = env.paint(128, 48, (c, w, h) => { c.translate(64, 24); c.scale(1, .32); const g = c.createRadialGradient(0, 0, 4, 0, 0, 62); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.65)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 62, 0, 7); c.fill(); }, { sprite: true });
-    const run = HORSE.map((H, i) => { const c = COATS[H.c], l = (c[0] + c[1] + c[2]) / 3; return { i, z: H.z, s: env.sprite(gal, { frames: [4, 3], tint: c.map(v => (l * .22 + v * .78) * (1.25 + .5 * hs(i, 8)) + .012), fog: [.44, .45, .36], fogAmt: .13 }), g: env.sprite(shTex, { tint: [.030, .045, .014] }) }; }).sort((a, b) => b.z - a.z);
+    const run = HORSE.map((H, i) => { const c = COATS[H.c], l = (c[0] + c[1] + c[2]) / 3; return { i, z: H.z, s: env.sprite(gal, { frames: [6, 4], tint: c.map(v => (l * .22 + v * .78) * (1.25 + .5 * hs(i, 8)) + .012), fog: [.44, .45, .36], fogAmt: .13 }), g: env.sprite(shTex, { tint: [.030, .045, .014] }) }; }).sort((a, b) => b.z - a.z);
     const gers = env.quad(GERF, U, { transparent: true });
     // sheep and goats: tiny, painted, heads down
     const wool = env.paint(256, 128, (c, w, h) => { for (let k = 0; k < 2; k++) { c.save(); c.translate(k * 128, 0); c.fillStyle = '#2b2420'; for (const x of [38, 46, 78, 86]) c.fillRect(x, 74, 5, 30); const g = c.createLinearGradient(0, 30, 0, 90); g.addColorStop(0, k ? '#e9e2d2' : '#f1ebdd'); g.addColorStop(1, '#857b6b'); c.fillStyle = g; c.beginPath(); c.ellipse(64, 60, 34, 21, 0, 0, 7); c.fill(); for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(36 + i * 7, 46 + 5 * Math.sin(i * 2.2), 9, 0, 7); c.fill(); } c.fillStyle = k ? '#2a211c' : '#cfc4b0'; c.beginPath(); c.ellipse(103, k ? 74 : 86, 8, 13, k ? -.7 : -.25, 0, 7); c.fill(); c.restore(); } }, { sprite: true });
@@ -87,11 +94,11 @@ export default {
     return {
       update(f) {
         const t = f.t, k = f.reduced ? .45 : 1; U.uT.value = t * k; U.uL.value = f.level; for (const q of [back, front, gers]) { q.uniforms.uT.value = t * k; q.uniforms.uL.value = f.level; } dust.uniforms.uT.value = t;
-        for (const s of flock) { const [x, y] = at(s.x + 1.3 * Math.sin(t * .021 + s.k), s.z); s.s.set({ x, y: y + .30 * 1.7 / (s.z * KY), h: 1.7 / (s.z * KY), frame: s.f, flip: s.flip, alpha: 1 }); }
-        gz.forEach((o, i) => { const up = Math.max(0, Math.sin(t * .09 + i * 2.1) - .72) * 3.4; o.bend(4, -.62 + .62 * Math.min(1, up) + .04 * Math.sin(t * .7 + i)); o.bend(5, .22 * Math.sin(t * 1.1 + i * 2) + .15 * f.level); });
+        for (const s of flock) { const [x, y] = at(s.x, s.z); s.s.set({ x, y: y + .30 * 1.7 / (s.z * KY), h: 1.7 / (s.z * KY), frame: s.f, flip: s.flip, alpha: 1 }); }
+        gz.forEach((o, i) => { const up = Math.max(0, Math.sin(t * .09 + i * 2.1) - .72) * 3.4; o.parts[0].bend(0, -.62 + .62 * Math.min(1, up) + .04 * Math.sin(t * .7 + i)); o.parts[1].bend(0, .20 * Math.sin(t * 1.1 + i * 2) * (.5 + .5 * Math.sin(t * .31 + i)) - .12 * f.level); o.breathe(.003 * Math.sin(t * 1.1 + i)); });
         const R = f.rare; D.forEach(d => { d.w = 0; });
-        for (const { s, g, i } of run) { if (!R) { s.set({ alpha: 0 }); g.set({ alpha: 0 }); continue; } const q = herd(i, R), H = HORSE[i], u = 1.5 * H.k / (q.z * KY), [x, y] = at(q.x, q.z), ph = (R.t * H.v + H.ph) % 1; s.set({ x, y: y + u * .60, h: u * 192 / 84, alpha: 1, frame: Math.floor(ph * FR) }); g.set({ x: x + u * .10, y: y - u * .01, h: u * .62, alpha: .62 }); }
-        if (R) for (let k = 0; k < 12; k++) { const [x, y] = at(96 + 4 + k * 4.4 - R.t * 21.8, 158 - 5 * Math.sin(k * 2.3)); D[k].set(x, .0015 + y + .0007 * k, .0095 + .0013 * k, .62 * Math.pow(1 - k / 12, .7)); }
+        for (const { s, g, i } of run) { if (!R) { s.set({ alpha: 0 }); g.set({ alpha: 0 }); continue; } const q = herd(i, R), H = HORSE[i], u = 1.5 * H.k / (q.z * KY), [x, y] = at(q.x, q.z), ph = q.ph; s.set({ x, y: y + u * .60, h: u * 192 / 84, alpha: q.a, frame: Math.floor(ph * FR) }); g.set({ x: x + u * .10, y: y - u * .01, h: u * .62, alpha: .62 * q.a }); }
+        if (R) for (let k = 0; k < 12; k++) { const [x, y] = at(97 + k * 4.2 - R.t * SPEED, 158 - 5 * Math.sin(k * 2.3)); D[k].set(x, .0015 + y + .0007 * k, .0095 + .0013 * k, .62 * Math.pow(1 - k / 12, .7)); }
       },
       render(f, target) { back.render(target); for (const s of flock) s.s.render(target); if (f.rare) { for (const o of run) o.g.render(target); for (const o of run) o.s.render(target); dust.render(target); gers.render(target); } C.render(target); front.render(target); },
     };
@@ -103,12 +110,12 @@ export default {
     a.every(18, 46, w => { const p = a.rng() * 1.2 - .6, f0 = 420 + 90 * a.rng(); for (let i = 0; i < 5; i++) a.burst({ type: 'bandpass', freq: f0 * 2, q: 6, dur: .1, decay: .05, attack: .02, gain: .014, pan: p, when: w + i * .09 }); });
     return { level(v) { wind.set(.27 + .38 * v); grass.set(.07 + .16 * v); }, rare() { const t0 = a.ctx.currentTime; for (let i = 0; i < 74; i++) { const q = i / 74, e = Math.sin(Math.PI * Math.min(1, q * 1.02)); a.burst({ to, type: 'lowpass', freq: 130 + 90 * a.rng(), q: .8, dur: .16, decay: .06, attack: .012, gain: .11 * e * (.6 + .6 * a.rng()), pan: .75 - 1.5 * q, when: t0 + .3 + q * 9 + (i % 3) * .035 }); } } };
   },
-  rares: [{ kind: 'horses', dur: 10, weight: 1 }],
+  rares: [{ kind: 'horses', dur: DUR, weight: 1 }],
   fallback: { draw(fx, f) {
     const v = f.level, t = f.t; for (let i = 0; i < 2; i++) { const q = ((t * .012 + i * .5) % 1.4) - .2; fx.glow(q, .82 + .06 * i, .26, [20, 34, 40], .20); } const P = levelled(fx, 'mongolia', v, .5), { ctx: c, w, h } = fx;
     if (P) for (let i = 0, n = 44, y0 = .82; i < n; i++) { const q = i / n, y = y0 + (1 - y0) * q, k = Math.min(1, q * 5) * (1 - .75 * q), dx = k * w * (.0012 + .0062 * v) * (.6 * Math.sin(t * (1 + .9 * v) + q * 2) + .4 * Math.sin(t * 2.3 + q * 5) + .5 * v); c.drawImage(P, 0, y * P.height, P.width, (1 - y0) / n * P.height, dx - .006 * w, y * h, w * 1.012, (1 - y0) / n * h + .6); } // near grass leans and sways
     c.save(); c.globalCompositeOperation = 'soft-light'; for (let i = 0; i < 9; i++) { const r = (i * .618034) % 1, z = (i * .7548777) % 1, y = .64 + .30 * z, W = (.07 + .13 * z) * (1 + r), x = ((r + t * (.012 + .075 * v) * (.5 + z)) % (1 + 2 * W)) - W, g = c.createRadialGradient(0, 0, 0, 0, 0, 1), col = i % 3 === 2 ? '30,60,20' : '250,255,205', a = .06 + .74 * v; g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(.5, `rgba(${col},${a * .5})`); g.addColorStop(1, `rgba(${col},0)`); c.save(); c.translate(x * w, y * h); c.rotate(-.06); c.scale(W * w, (.012 + .05 * z) * h); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore(); } c.restore(); // gusts run over the slope
     c.save(); c.lineCap = 'round'; for (let i = 0, n = Math.round(46 * Math.max(0, v - .15)); i < n; i++) { const r = (i * .618034) % 1, z = (i * .7548777) % 1, x = (r + t * (.03 + .16 * v) * (.5 + z)) % 1.1 - .05, y = .62 + .36 * z + .012 * Math.sin(t * 1.7 + i * 2.1); c.strokeStyle = `rgba(240,240,205,${.30 * Math.min(1, x * 12 + .6)})`; c.lineWidth = h * (.0008 + .0012 * z); c.beginPath(); c.moveTo(x * w, y * h); c.lineTo((x - (.002 + .008 * v) * (.4 + z)) * w, (y - .0016 * Math.sin(i)) * h); c.stroke(); } c.restore(); // seeds in the wind
-    if (f.rare) { const R = f.rare; for (let i = 0; i < NH; i++) { const q = herd(i, R), [x, y] = at(q.x, q.z); if (GERS.some(([g, w]) => Math.abs(q.x / q.z - g) < w)) continue; fx.glow(x + .02, 1 - y - .003, .012, [190, 180, 140], .10); fx.sprite(c => gallop(c, (R.t * HORSE[i].v + HORSE[i].ph) % 1, ['#54443a', '#6b5a4a', '#423a36', '#857763'][i % 4], '#352d29'), x, 1 - y - .008, .0135 * HORSE[i].k, 1); } }
+    if (f.rare) { const R = f.rare; for (let i = 0; i < NH; i++) { const q = herd(i, R), [x, y] = at(q.x, q.z); if (GERS.some(([g, w]) => Math.abs(q.x / q.z - g) < w)) continue; fx.glow(x + .02, 1 - y - .003, .012, [190, 180, 140], .10); fx.sprite(c => gallop(c, q.ph, ['#54443a', '#6b5a4a', '#423a36', '#857763'][i % 4], '#352d29'), x, 1 - y - .008, .0135 * HORSE[i].k, 1); } }
   } },
 };

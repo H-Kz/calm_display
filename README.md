@@ -28,7 +28,7 @@ node tools/perf.mjs campfire    # GPU時間を測定
 | 海辺の夕景 | 全面3D | 波の起伏、砕ける波、太陽の映り込みは立体と光の計算でこそ本物らしく動くため。空は実写素材を使う。 |
 | オーロラ | 全面3D | オーロラは空に立つ薄い光の幕です。3D空間の幕として計算すると、ひだの重なりや縦の光の筋が自然に出ます。 |
 | 雪の静寂 | ハイブリッド | 木と雪原は事前に精密に計算した絵が最もきれいで、降る雪・雲・月明かり・キツネはその場で描くほうが自然なため。 |
-| 清流と滝 | ハイブリッド | 実在の渓流の写真素材(CC0)が最も本物らしいため、写真を土台に、水の流れ・波紋・屈折・光の網だけをWebGLで動かす。 |
+| 清流と滝 | ハイブリッド | 実在の渓流の写真素材(CC0)が最も本物らしいため、写真を土台に、水だけをWebGLで動かす。流れの向きと速さは、岩や丸太を障害物とした流体計算で事前に求めたものを使う。 |
 | 都会の夜景 | ハイブリッド | 建物は光の反射まで事前に計算した絵が最も写真に近く、車と電車だけを同じ遠近の3Dで走らせると、軽くて本物らしくなるため。 |
 | 夜カフェの窓辺 | ハイブリッド | 手前の木のカウンターとカップは事前に光を正確に計算した絵の方が写真に近く、外のぼけた光・雨粒・湯気だけをその場で動かすのが最も自然なため。 |
 | ベイエリア夜景 | ハイブリッド | 橋と街は光まで事前に計算した絵が写真に最も近く、観覧車・船・水面は動きが命なので、同じ遠近の3Dとシェーダーでその場で描くため。 |
@@ -65,9 +65,11 @@ Three.js — MIT License, Copyright three.js authors.
 | 雪の静寂 | モミの木 Fir Sapling Medium / Fir Tree 01 | [Poly Haven](https://polyhaven.com/a/fir_sapling_medium) | CC0 |
 | 雪の静寂 | 雪面 Snow 02 | [Poly Haven](https://polyhaven.com/a/snow_02) | CC0 |
 | 清流と滝 | 渓流の360度写真 Monbachtal Riverbank (Andreas Mischok) | [Poly Haven](https://polyhaven.com/a/monbachtal_riverbank) | CC0 |
-| 都会の夜景 | 街の絵、車、電車 | 自作 (Calm Mode のために計算で作成。外部素材なし) | Original (自作) |
+| 都会の夜景 | 街の絵、車、電車 | 自作 (Calm Mode のために計算で作成) | Original (自作) |
+| 都会の夜景 | 壁・屋上の写真素材 (concrete_wall_008, concrete_slab_wall, red_brick_03, brown_brick_02, granite_tile, exterior_wall_cladding, tarred_gravel, bitumen) | [Poly Haven](https://polyhaven.com/textures) | CC0 |
 | 夜カフェの窓辺 | Dark Wood texture (counter, rendered) | [Poly Haven](https://polyhaven.com/a/dark_wood) | CC0 |
-| ベイエリア夜景 | 橋と街の絵、観覧車、船 | 自作 (Calm Mode のために計算で作成。外部素材なし) | Original (自作) |
+| ベイエリア夜景 | 橋と港と街の絵、観覧車、船 | 自作 (Calm Mode のために計算で作成) | Original (自作) |
+| ベイエリア夜景 | 壁の写真素材 (concrete_wall_008, concrete_slab_wall, red_brick_03, brown_brick_02, granite_tile, exterior_wall_cladding) | [Poly Haven](https://polyhaven.com/textures) | CC0 |
 | 水族館 | 岩の3Dモデル Boulder 01 | [Poly Haven](https://polyhaven.com/a/boulder_01) | CC0 |
 | 水族館 | 岩の3Dモデル Coast Rocks 05 | [Poly Haven](https://polyhaven.com/a/coast_rocks_05) | CC0 |
 | 水族館 | 岩の3Dモデル Namaqualand Boulder 02 | [Poly Haven](https://polyhaven.com/a/namaqualand_boulder_02) | CC0 |
@@ -78,7 +80,6 @@ Three.js — MIT License, Copyright three.js authors.
 | 宇宙から見た地球 | 雲 (Suomi NPP VIIRS 2023-04-27/28 の画像から雲だけを抽出) | [NASA EOSDIS GIBS](https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi (layer VIIRS_SNPP_CorrectedReflectance_TrueColor)) | Public domain (NASA) |
 | 宇宙から見た地球 | 宇宙飛行士 | 自作モデルを事前レンダリング | Original |
 | サバンナの夕日 | 草原の写真 (Plains Sunset HDRI, Greg Zaal) | [Poly Haven](https://polyhaven.com/a/plains_sunset) | CC0 |
-| サバンナの夕日 | キリンのシルエット (Giraffa tippelskirchi, Matthew Speight) | [PhyloPic](https://www.phylopic.org/images/7a0981e5-7614-4922-8e92-42098499cc8b) | CC0 1.0 |
 | サバンナの夕日 | キリンのシルエット (Giraffa, An Ignorant Atheist / Jody Taylor) | [PhyloPic](https://www.phylopic.org/images/bbce74cf-4df3-4b7d-8b1d-f5b24dd3264a) | CC0 1.0 |
 | サバンナの夕日 | キリンのシルエット (Giraffa, Steven Traver) | [PhyloPic](https://www.phylopic.org/images/a0b3548c-3757-48e5-8b3f-5c42d212a4a8) | CC0 1.0 |
 | サバンナの夕日 | ゾウのシルエット (Loxodonta africana africana, Steven Traver) | [PhyloPic](https://www.phylopic.org/images/62398ac0-f0c3-48f8-8455-53512a05fbc4) | CC0 1.0 |

@@ -35,16 +35,23 @@ void main(){ float near=exp(-abs(vUv.x-SUN.x)*2.4); vec3 rim=vec3(1.25,.40,.10)*
   vec4 b=lay(vUv,.93,.06,.27,3.), a=lay(vec2(1.-vUv.x,vUv.y),.8,.13,.215,0.);
   vec3 cb=b.rgb*(amb+rim*3.4*smoothstep(.0,.05,luma(b.rgb)))+skyAt(vec2(vUv.x,HZ+.02))*.035, ca=a.rgb*(amb*.55+rim*2.*smoothstep(.0,.06,luma(a.rgb)));
   vec4 o=vec4(cb*b.a,b.a); o=vec4(ca*a.a,a.a)+o*(1.-a.a); fragColor=o; }`;
-// joints in cell uv
-const NECK_R = { p: [.55, .62], d: [.6, .8], s: .5 }, NECK_L = { p: [.52, .62], d: [-.6, .8], s: .5 };
+// Standing animals. Only neck, head, ears, trunk and tail move; tails and trunks are separate cells, so nothing below the belly can be dragged along.
+const HEAD_A = { p: [.24, .87], d: [-1, 0], s: .10, b: [-.4, .72, .30, 1.2] }, NECK_A = { p: [.60, .76], d: [-1, .15], s: .5, b: [-.4, .56, 1.2, 1.4] }, TAIL_A = { p: [.93, .60], d: [0, -1], s: .24 };
+const HEAD_B = { p: [.27, .90], d: [-1, -.3], s: .1, b: [-.4, .8, .32, 1.2] }, NECK_B = { p: [.52, .64], d: [-.6, .8], s: .5, b: [-.4, .50, 1.2, 1.4] }, TAIL_B = { p: [.825, .47], d: [0, -1], s: .20 };
+const TRUNK_L = { p: [.145, .40], d: [0, -1], s: .34, b: [-.4, -.4, .45, .6] }, TAIL_L = { p: [.885, .44], d: [0, -1], s: .18, b: [.6, -.4, 1.4, .6] }, HEAD_L = { p: [.30, .5], d: [-1, 0], s: .24, b: [-.4, -.4, .45, .9] };
+const TRUNK_R = { p: [.885, .44], d: [.25, -1], s: .30, b: [.6, -.4, 1.4, .7] }, TAIL_R = { p: [.15, .46], d: [0, -1], s: .18, b: [-.4, -.4, .4, .6] }, HEAD_R = { p: [.75, .5], d: [1, 0], s: .2, b: [.74, -.4, 1.4, .9] };
+const GIR_A = { kind: 'A', parts: [{ cell: 0, joints: [HEAD_A, NECK_A] }, { cell: 1, joints: [TAIL_A] }], breath: [.50, .80] }, GIR_B = { kind: 'B', parts: [{ cell: 2, joints: [HEAD_B, NECK_B] }, { cell: 3, joints: [TAIL_B] }], breath: [.37, .62] };
+const ELE_L = { kind: 'L', parts: [{ cell: 4, joints: [HEAD_L] }, { cell: 5, joints: [TRUNK_L, TAIL_L, HEAD_L] }], breath: [.27, .6] }, ELE_R = { kind: 'R', parts: [{ cell: 8, joints: [HEAD_R] }, { cell: 9, joints: [TRUNK_R, TAIL_R, HEAD_R] }], breath: [.28, .62] };
+// front view: only the raised trunk tip and the head with its ears, both well above the legs
+const ELE_F = { kind: 'F', parts: [{ cell: 6, joints: [{ p: [.835, .42], d: [-.2, 1], s: .08, b: [.79, .41, .9, .56] }, { p: [.72, .74], d: [1, 0], s: .2, b: [.7, .56, 1.1, 1.1] }] }], breath: [.36, .85] };
 const A = [
-  { cell: 0, x: .822, y: .238, h: .25, grass: .075, joints: [NECK_R, { p: [.8, .9], d: [1, -.3], s: .1, b: [.72, .8, 1.1, 1.1] }, { p: [.2, .45], d: [0, -1], s: .25, b: [.1, .1, .235, .47] }] },
-  { cell: 1, x: .772, y: .272, h: .13, grass: .09, joints: [NECK_L, { p: [.27, .9], d: [-1, -.3], s: .1, b: [-.1, .8, .32, 1.1] }, { p: [.82, .45], d: [0, -1], s: .25, b: [.8, .1, 1, .47] }] },
-  { cell: 2, x: .405, y: .281, h: .098, grass: .1, flip: false, joints: [{ p: [.6, .74], d: [-1, .15], s: .5 }, { p: [.22, .88], d: [-1, 0], s: .1, b: [-.1, .7, .28, 1.1] }, { p: [.93, .6], d: [0, -1], s: .3, b: [.9, .2, 1, .62] }] },
-  { cell: 4, x: .645, y: .247, h: .136, grass: .075, joints: [{ p: [.74, .5], d: [0, -1], s: .2, b: [.7, .2, .9, .56] }, { p: [.72, .74], d: [1, 0], s: .2, b: [.7, .5, 1.1, 1] }] },
-  { cell: 3, x: .548, y: .252, h: .176, grass: .055, joints: [{ p: [.16, .4], d: [0, -1], s: .4, b: [-.1, -.1, .27, .42] }, { p: [.3, .5], d: [-1, 0], s: .3, b: [-.1, .3, .33, .7] }, { p: [.92, .4], d: [0, -1], s: .2, b: [.9, .15, 1, .42] }] },
-  { cell: 5, x: .602, y: .254, h: .086, grass: .06, joints: [{ p: [.88, .5], d: [.3, -1], s: .4, b: [.8, .1, 1.1, .5] }, { p: [.75, .5], d: [1, 0], s: .2, b: [.72, .3, 1.1, .7] }] },
-  { cell: 5, x: .704, y: .272, h: .118, grass: .06, flip: false, joints: [{ p: [.88, .5], d: [.3, -1], s: .4, b: [.8, .1, 1.1, .5] }, { p: [.75, .5], d: [1, 0], s: .2, b: [.72, .3, 1.1, .7] }, { p: [.15, .36], d: [0, -1], s: .15, b: [.0, .1, .16, .36] }] },
+  { ...GIR_A, x: .842, y: .238, h: .222, grass: .075, flip: true, raise: -.56 },
+  { ...GIR_B, x: .772, y: .272, h: .13, grass: .09, raise: 0 },
+  { ...GIR_A, x: .405, y: .281, h: .098, grass: .1, raise: -.22 },
+  { ...ELE_F, x: .645, y: .247, h: .136, grass: .075 },
+  { ...ELE_L, x: .548, y: .252, h: .176, grass: .055 },
+  { ...ELE_R, x: .602, y: .254, h: .086, grass: .06 },
+  { ...ELE_R, x: .704, y: .272, h: .118, grass: .06 },
 ];
 // a stork-like bird seen obliquely from the side; ph = wing beat 0..1, origin at centre, x = heading left, unit = half span
 function stork(c, ph, col = '#3b3436') {
@@ -60,7 +67,6 @@ export default {
   slider: { name: '夕日の強さ', icon: 'sun', def: .42 }, assets: ['savanna/land.webp', 'savanna/animals.webp', 'savanna/grass.webp', 'savanna/trees.webp'],
   credits: [
     { what: '草原の写真 (Plains Sunset HDRI, Greg Zaal)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/plains_sunset' },
-    { what: 'キリンのシルエット (Giraffa tippelskirchi, Matthew Speight)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/7a0981e5-7614-4922-8e92-42098499cc8b' },
     { what: 'キリンのシルエット (Giraffa, An Ignorant Atheist / Jody Taylor)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/bbce74cf-4df3-4b7d-8b1d-f5b24dd3264a' },
     { what: 'キリンのシルエット (Giraffa, Steven Traver)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/a0b3548c-3757-48e5-8b3f-5c42d212a4a8' },
     { what: 'ゾウのシルエット (Loxodonta africana africana, Steven Traver)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/62398ac0-f0c3-48f8-8455-53512a05fbc4' },
@@ -72,7 +78,7 @@ export default {
     const [land, animals, grass, trees] = await Promise.all([env.texture('savanna/land.webp'), env.texture('savanna/animals.webp', { srgb: false }), env.texture('savanna/grass.webp'), env.texture('savanna/trees.webp', { srgb: false })]);
     const back = env.quad(COMP, { tLand: { value: land }, tTree: { value: trees }, uT: { value: 0 }, uL: { value: .5 } }), front = env.quad(GRASS, { tG: { value: grass }, uT: back.uniforms.uT, uL: back.uniforms.uL }, { transparent: true });
     front.uniforms.uT = back.uniforms.uT;
-    const C = critters(env, animals, 3, 2), all = A.map((o, i) => C.add({ ...o, seed: i * 3.7 + 1, order: -o.y * 100, rimDir: [Math.sign(SX - o.x) * .0016, .0028] }));
+    const C = critters(env, animals, 4, 3), all = A.map((o, i) => C.group({ ...o, seed: i * 3.7 + 1, order: -o.y * 100, rimDir: [Math.sign(SX - o.x) * .0016, .0028] }));
     const FR = 12, birdTex = env.paint(160 * 4, 160 * 3, (c, w, h) => { for (let i = 0; i < FR; i++) { c.save(); c.translate((i % 4 + .5) * 160, (Math.floor(i / 4) + .56) * 160); c.scale(72, 72); stork(c, i / FR, '#4a4444'); c.restore(); } }, { sprite: true });
     const N = 19, birds = Array.from({ length: N }, () => env.sprite(birdTex, { frames: [4, 3], h: .03, tint: [.16, .09, .09], fog: [.4, .16, .09], fogAmt: .22 }));
     return {
@@ -81,11 +87,11 @@ export default {
         const n = (a, b) => (Math.sin(t * a + b) + .6 * Math.sin(t * a * .43 + b * 2.7) + .4 * Math.sin(t * a * 1.71 + b * 1.3)) / 2 * k;
         for (const [i, o] of all.entries()) {
           const d = A[i], near = Math.exp(-Math.abs(d.x - SX) * 2.6), S = .5 + .8 * L, fog = [.62 * S, .20 * S, .075 * S];
-          o.color('uFog', fog); o.u.uFogAmt.value = [.1, .3, .42, .1, .1, .12, .28][i] * (.8 + .4 * L); o.color('uRim', [.45 * S * near + .02, .12 * S * near + .006, .03 * S * near + .003]);
-          if (i < 3) { o.bend(0, .045 * n(.21, i * 2) + (i === 0 ? .03 : 0)); o.bend(1, .10 * n(.5, i * 3 + 1)); o.bend(2, .30 * n(1.3, i)); }
-          else if (i === 3) { o.bend(0, .16 * n(.5, 1)); o.bend(1, .035 * n(.8, 2)); }
-          else if (i === 4) { o.bend(0, .14 * n(.42, 3)); o.bend(1, .03 * n(.3, 3)); o.bend(2, .25 * n(1.1, 4)); }
-          else { o.bend(0, .16 * n(.55, i)); o.bend(1, .035 * n(.35, i)); if (i === 6) o.bend(2, .25 * n(1.2, i)); }
+          o.color('uFog', fog); o.set('uFogAmt', [.1, .3, .42, .1, .1, .12, .28][i] * (.8 + .4 * L)); o.breathe(.0035 * Math.sin(t * (i < 3 ? 1.15 : .85) + i * 1.9) * k); o.color('uRim', [.45 * S * near + .02, .12 * S * near + .006, .03 * S * near + .003]);
+          const [B, P] = o.parts, sway = q => Math.sin(t * q + i * 2.3) * (.55 + .45 * Math.sin(t * .23 + i * 1.7)) * k;
+          if (d.kind === 'A' || d.kind === 'B') { B.bend(0, -.62 * d.raise + .10 * n(.5, i * 3 + 1)); B.bend(1, d.raise + .05 * n(.19, i * 2)); P.bend(0, .30 * sway(1.25)); }
+          else if (d.kind === 'F') { B.bend(0, .20 * n(.5, 1)); B.bend(1, .035 * n(.6, 2)); }
+          else { const hd = .032 * n(.33, i), s = d.kind === 'L' ? -1 : 1; B.bend(0, hd); P.bend(0, .05 * s + .15 * n(.48, i + 2)); P.bend(1, .28 * sway(1.1)); P.bend(2, hd); }
         }
         const R = f.rare; for (let i = 0; i < N; i++) { if (!R) { birds[i].set({ alpha: 0 }); continue; } const q = flockPos(i, N, R.p, R.seed, t), gl = Math.sin(t * .5 + i * 1.7) > .75; birds[i].set({ x: q.x, y: q.y, h: q.h, alpha: 1, frame: gl ? 1 : Math.floor(((t * 1.55 + i * .37) % 1) * FR) }); }
       },
