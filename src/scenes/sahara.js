@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createStars } from './campfire/stars.js';
+import { createStars } from './shared/stars.js';
 const SKY = /* glsl */`
 uniform sampler2D tSky; uniform float uT; uniform vec4 uMet; uniform vec4 uMet2;
 void main(){ float h=(vUv.y-.345)/.655; vec3 m=pow(texture(tSky,vUv).rgb,vec3(2.2)); float l=luma(m);

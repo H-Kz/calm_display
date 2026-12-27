@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createFire } from './campfire/fire.js';
-import { sheet } from './campfire/sheet.js';
+import { sheet } from './shared/sheet.js';
 // The clearing was modelled in 3D with photographic CC0 materials and path traced once per light (ember bed, flame left, flame right, moon).
 // Here those light layers are re-mixed every frame by the live fire, so shadows and glow on stones and trunks move with the flames.
 const COMP = /* glsl */`

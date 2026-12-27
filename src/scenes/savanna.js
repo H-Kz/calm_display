@@ -1,5 +1,5 @@
 // Savanna sunset. Ground = CC0 photograph (Poly Haven), acacias grown offline by space colonisation, animals = CC0 silhouettes bent by joints.
-import { critters } from './savanna/critter.js';
+import { critters } from './shared/critter.js';
 const HZ = .31, SX = .62, SY = .405;
 const LIGHT = `const float HZ=${HZ}; const vec2 SUN=vec2(${SX},${SY}); uniform float uT,uL;
 vec3 skyAt(vec2 uv){ vec2 p=vec2((uv.x-SUN.x)*16./9.,uv.y-SUN.y); float h=sat((uv.y-HZ)/(1.-HZ)), d=length(p*vec2(.82,1.)); float L=mix(.62,1.18,uL);

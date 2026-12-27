@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { tileNoise, SKY_GLSL } from './fjord/common.js';
+import { tileNoise, SKY_GLSL } from './shared/terrain.js';
 import { trackZ, trackTable, TRACK_Y, ground } from './alps/track.js';
 
 const HZ = .45, TW = 1.1, CAM = 34, TH = TW * .5625;

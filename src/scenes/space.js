@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sheet } from './campfire/sheet.js';
+import { sheet } from './shared/sheet.js';
 // Orbit view over East Asia and the Pacific at dawn. The globe is ray-traced analytically; its maps are NASA public domain images.
 const evaSheet = sheet('space/astronaut.webp', 4, 4);
 const EARTH = /* glsl */`

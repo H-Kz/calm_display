@@ -1,6 +1,6 @@
 // Hybrid: path-traced (offline) counter, mug and book + live street bokeh, wet pane, steam.
 import * as THREE from 'three';
-import { createGlass, GLASS_GLSL } from './rainforestglass/glass.js';
+import { createGlass, GLASS_GLSL } from './shared/glass.js';
 import { walker } from './cafe/walker.js';
 const HZ = .734, GL = .587; // eye level and foot of the houses across the street
 

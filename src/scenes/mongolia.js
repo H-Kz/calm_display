@@ -1,6 +1,6 @@
 // Mongolian steppe. Sky = CC0 photograph (Poly Haven) panned as a full panorama; land and gers ray-marched offline with a depth plate, relit here by moving cloud shadows and wind.
 import * as THREE from 'three';
-import { critters } from './savanna/critter.js';
+import { critters } from './shared/critter.js';
 import { soft } from './shared/soft.js';
 import { levelled } from './shared/levels.js';
 const HZ = .36, KX = 1.1547, KY = .6495, EYE = 5.7;

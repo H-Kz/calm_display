@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { tileNoise, SKY_GLSL } from './fjord/common.js';
+import { tileNoise, SKY_GLSL } from './shared/terrain.js';
 import { levelled, shimmer } from './shared/levels.js';
 
 const HZ = .42, TW = 1.1547, CAM = 9;

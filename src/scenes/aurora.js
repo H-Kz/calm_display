@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createStars } from './campfire/stars.js';
+import { createStars } from './shared/stars.js';
 // Aurora = thin glowing sheets hanging along magnetic field lines. Each view ray is cut with the sheets in 3D and the light is
 // integrated exactly along every step, so folds brighten where the sheet is seen edge-on, as in reality, without visible slices.
 // Space: x right, y away, h height (1 = lower border, about 100 km). Camera: hfov 78, horizon at 30% of the picture height.

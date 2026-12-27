@@ -1,5 +1,5 @@
 // Giza-like pyramids at dusk. Land = our own offline ray-march (exact planes, dunes, penumbra) stored as sun light / sky light / distance, relit here.
-import { critters } from './savanna/critter.js';
+import { critters } from './shared/critter.js';
 import { soft } from './shared/soft.js';
 const HZ = .36, SX = .205, SY = .475;
 const RIP = `float crest(float x){ float a=mix(.111,.185,sat(x/.21)); a=mix(a,.2215,smoothstep(.19,.33,x)); a=mix(a,.2365,smoothstep(.31,.45,x)); a=mix(a,.2465,smoothstep(.44,.66,x)); a=mix(a,.2735,smoothstep(.62,.82,x)); return a; }

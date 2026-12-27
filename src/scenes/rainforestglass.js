@@ -1,6 +1,6 @@
 // Hybrid: photographic (offline-rendered CC0 firs) forest layers with live fog, seen through a simulated wet pane.
 import * as THREE from 'three';
-import { createGlass, GLASS_GLSL } from './rainforestglass/glass.js';
+import { createGlass, GLASS_GLSL } from './shared/glass.js';
 import { soft } from './shared/soft.js';
 import { levelled } from './shared/levels.js';
 
