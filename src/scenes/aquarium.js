@@ -63,7 +63,7 @@ export default {
     a.every(3.5, 11, when => { const t = when ?? a.ctx.currentTime, n = 3 + a.rng() * 7 | 0, p = a.rng() * 1.6 - .8; let u = 0; for (let i = 0; i < n; i++) { a.tone({ freq: 230 + 330 * a.rng(), glide: 1.7 + .5 * a.rng(), dur: .07 + .08 * a.rng(), gain: .014 + .014 * a.rng(), attack: .008, pan: p, when: t + u, to: hall }); u += .05 + .14 * a.rng(); } });
     return {
       level(v) { bed.set(.17 + .08 * v); mid.set(.035 + .02 * v); flow.set(.022 + .03 * v); },
-      touch(p) { const t = a.ctx.currentTime, q = p.x * 1.2 - .6; a.burst({ kind: 'brown', type: 'lowpass', freq: 240, q: .7, dur: .9, attack: .02, decay: .16, gain: .22, pan: q, when: t }); for (let i = 0; i < 6; i++) a.tone({ freq: 260 + 300 * a.rng(), glide: 1.8, dur: .09, gain: .018, attack: .008, pan: q, when: t + .08 + i * .06 + .05 * a.rng(), to: hall }); },
+      touch(p) { const t = a.ctx.currentTime, q = p.x * 1.2 - .6; a.burst({ kind: 'brown', type: 'lowpass', freq: 240, q: .7, dur: .9, attack: .02, decay: .16, gain: .10, pan: q, when: t }); for (let i = 0; i < 6; i++) a.tone({ freq: 260 + 300 * a.rng(), glide: 1.8, dur: .09, gain: .018, attack: .008, pan: q, when: t + .08 + i * .06 + .05 * a.rng(), to: hall }); },
       rare() { const t = a.ctx.currentTime; for (let i = 0; i < 3; i++) a.burst({ kind: 'brown', type: 'lowpass', freq: 260, q: .6, dur: 2.2, attack: .9, decay: .6, gain: .16, pan: -.5 + .5 * i, when: t + .8 + i * 3.06 }); for (let i = 0; i < 12; i++) a.tone({ freq: 190 + 210 * a.rng(), glide: 2, dur: .1, gain: .02, attack: .01, pan: 0, when: t + 4.4 + i * .11 + .06 * a.rng(), to: hall }); },
     };
   },

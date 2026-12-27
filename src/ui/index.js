@@ -226,7 +226,7 @@ export function createUI({ root, engine, scenes, thumbs = {} }) {
       });
       html.classList.remove('cm-idle');
       // once warmed up, the hidden scene stops drawing until the tap
-      open(current).then(() => { opening?.ready(); if (!woken) warm = setTimeout(() => engine.setPaused(true), WARM); });
+      open(current).then(() => { opening?.ready(); if (!woken) engine.audio?.prepare?.(current); if (!woken) warm = setTimeout(() => engine.setPaused(true), WARM); });
       return { show, hide };
     } catch (e) { console.error('opening failed', e); opening = null; root.querySelector('.cm-opening')?.remove(); }
   }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Post } from './post.js';
 import { createEnv, disposeAny, sleep } from './env.js';
 import { RareClock, WRAP_FADE } from './rare.js';
-import { AudioEngine, renderOffline } from './audio.js';
+import { prepareAudio, AudioEngine, renderOffline } from './audio.js';
 import { FallbackRenderer } from './fallback.js';
 import { posterBitmap, hasAsset, assetBlob } from './assets.js';
 import { rng } from './rng.js';
@@ -70,7 +70,7 @@ class Engine {
       get mode() { return E.mode; }, get current() { return E.current; }, get tier() { return E.tier; },
       show: id => E.show(id), setLevel(id, v) { E.levels[id] = Math.max(0, Math.min(1, +v)); }, getLevel: id => E.getLevel(id),
       setBrightness(v) { if (E.dim) E.dim.style.opacity = ((1 - Math.max(0, Math.min(1, v))) * .84).toFixed(3); },
-      audio: { unlock: () => E.audio.unlock(), setVolume: v => E.audio.setVolume(v), get unlocked() { return E.audio.unlocked; } },
+      audio: { unlock: () => E.audio.unlock(), prepare: id => prepareAudio(E.byId.get(id)), setVolume: v => E.audio.setVolume(v), get unlocked() { return E.audio.unlocked; } },
       on(ev, fn) { (E.listeners[ev] ??= new Set()).add(fn); return () => E.listeners[ev].delete(fn); }, setPaused(b) { E.userPaused = !!b; E.applyPause(); },
       get touchable() { return E.touchable; }, touch: (x, y, phase) => E.touch(x, y, phase),
     };

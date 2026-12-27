@@ -58,6 +58,13 @@ const ringArt = () => paint('cm-op-ring', 512, 512, (x, y, o) => {
   o[0] = 255; o[1] = 196; o[2] = 142; o[3] = Math.min(.99, (line * .8 + soft * .2) * smooth((1 - r) / .05));
 });
 
+// the night with a soft round opening, for the reveal: solid from IRIS outwards, clear inside .28 IRIS. Only ever scaled, so the compositor moves it alone
+const IRIS = .2, HOLE = [[0, 0], [.28, 0], [.38, .1], [.5, .32], [.66, .66], [.82, .9], [1, 1], [9, 1]];
+const irisArt = () => paint('cm-op-iris', 640, 640, (x, y, o) => {
+  const q = Math.hypot(x, y) / IRIS, i = HOLE.findIndex((h, k) => k && q <= h[0]), [a, b] = [HOLE[i - 1], HOLE[i]], v = Math.exp(-q * q * .12);
+  o[0] = 4.2 + 12 * v; o[1] = 3.8 + 6.4 * v; o[2] = 5.2 + 3.4 * v; o[3] = mix(a[1], b[1], (q - a[0]) / (b[0] - a[0]));
+});
+
 // ---- motion ----
 const inhale = p => (p < .44 ? smooth(p / .44) : 1 - smooth((p - .44) / .56));
 function breathing(value) { // samples value(breath 0-1, warmth flicker -1..1) over the whole loop
@@ -87,8 +94,10 @@ export function createOpening({ root, onWake, onEnter, onDone }) {
   lattice = null;
   const title = box('cm-op-title'), hint = box('cm-op-hint');
   title.lang = 'en'; title.textContent = 'Calm Mode'; hint.textContent = 'タップしてはじめる';
+  const spot = glow('cm-op-touch', 192, .42, [255, 190, 130], [255, 120, 55], .62); // painted now: making it under the finger costs 0.15 s
   const words = box('cm-op-words', title, hint), marks = box('cm-op-marks', ...rings);
-  el.append(dark, sparks, marks, light, words);
+  const iris = still ? '' : irisArt();
+  el.append(iris, dark, sparks, marks, light, words, spot);
   root.append(el);
 
   const at = s => `translate(-50%, -50%) scale(${s.toFixed(4)})`;
@@ -118,17 +127,15 @@ export function createOpening({ root, onWake, onEnter, onDone }) {
     }
   }
 
-  let ready = false, tapped = false, leaving = false, gone = false, pressed = null, raf = 0, limit = 0, touch = null;
+  let ready = false, tapped = false, leaving = false, gone = false, pressed = null, limit = 0, touch = null;
 
   // touch point: a small warm light under the finger, at once
   const press = (x, y) => {
     onWake();
-    touch?.remove();
-    touch = box('cm-op-touch'); touch.style.left = `${x}px`; touch.style.top = `${y}px`;
+    touch = spot; touch.style.left = `${x}px`; touch.style.top = `${y}px`;
     touch.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: at(.5) }, { opacity: 1, transform: at(1) }], { duration: 140, easing: 'ease-out', fill: 'both' });
-    el.append(touch);
   };
-  const lift = () => { const t = touch; touch = null; if (!t) return; t.animate(still ? { opacity: 0 } : { opacity: 0, transform: at(1.9) }, { duration: 620, easing: 'ease-out', fill: 'forwards' }).onfinish = () => t.remove(); };
+  const lift = () => { const t = touch; touch = null; if (!t) return; t.animate(still ? { opacity: 0 } : { opacity: 0, transform: at(1.9) }, { duration: 620, easing: 'ease-out', fill: 'forwards' }); };
 
   const tap = () => {
     if (tapped) return;
@@ -147,17 +154,16 @@ export function createOpening({ root, onWake, onEnter, onDone }) {
     more.animate([{ opacity: now.opacity, transform: now.transform }, { opacity: 1, transform: at(1.3), offset: .4 }, { opacity: .9, transform: at(1.6) }], { duration: REVEAL, easing: 'ease-out', fill: 'forwards' });
     light.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.5)', opacity: 1, offset: .22 }, { transform: 'scale(3.6)', opacity: .72, offset: .55 }, { transform: 'scale(6.5)', opacity: 0 }], { duration: REVEAL, easing: 'cubic-bezier(.45, 0, .5, 1)', fill: 'forwards' });
     sparks.animate({ opacity: 0 }, { duration: 700, fill: 'forwards' });
-    const y = light.offsetTop, far = Math.hypot(innerWidth / 2, Math.max(y, innerHeight - y)) * 3.6, t0 = performance.now() + 260;
-    const step = t => { // the night opens from the ember outwards, with a very wide soft edge
-      const p = Math.min(1, Math.max(0, (t - t0) / (REVEAL - 260))), R = far * p ** 1.8, a = k => (R * k).toFixed(1);
-      if (R > 0) dark.style.maskImage = `radial-gradient(circle at 50% ${y}px, transparent ${a(.28)}px, rgb(0 0 0 / .1) ${a(.38)}px, rgb(0 0 0 / .32) ${a(.5)}px, rgb(0 0 0 / .66) ${a(.66)}px, rgb(0 0 0 / .9) ${a(.82)}px, #000 ${a(1)}px)`;
-      if (p < 1) raf = requestAnimationFrame(step); else finish();
-    };
-    raf = requestAnimationFrame(step);
+    const y = light.offsetTop, far = Math.hypot(innerWidth / 2, Math.max(y, innerHeight - y)) * 3.6, unit = IRIS * Math.max(innerWidth, innerHeight), T = REVEAL - 260, open = [];
+    // the night opens from the ember outwards, with a very wide soft edge: first it thins over the smallest opening, then the opening grows
+    const from = Math.min(.5, (unit / far) ** (1 / 1.8));
+    for (let k = 0; k <= 30; k++) { const p = mix(from, 1, k / 30); open.push({ offset: k / 30, transform: at(far * p ** 1.8 / unit) }); }
+    dark.animate({ opacity: 0 }, { duration: T * from, delay: 260, easing: 'ease-in', fill: 'forwards' });
+    iris.animate(open, { duration: T * (1 - from), delay: 260 + T * from, fill: 'forwards' }).onfinish = finish;
   };
   const finish = () => {
     if (gone) return;
-    gone = true; cancelAnimationFrame(raf);
+    gone = true;
     removeEventListener('keydown', key, true);
     // a finger still resting on a removed element would never report its release, so wait for it
     if (pressed === null) el.remove(); else el.style.visibility = 'hidden';

@@ -1,5 +1,6 @@
 // Daytime tropical rain forest. Real 3D plants (own monstera, banana, palm, fern and aroid leaves, buttressed trees, lianas, CC0 scans) path traced offline
 // into sun / sky / shaft plates, with the giant foreground leaves as their own layer. Live: leaf shadows, shafts, mist, sway, drops on the leaf tips, toucan.
+import { brushGlsl, createBrush, brushSound } from './shared/brush.js';
 import * as THREE from 'three';
 import { assetBlob } from '../core/assets.js';
 let pic = null; const sheet = n => { if (!pic) { pic = {}; assetBlob(n).then(createImageBitmap).then(b => { pic.b = b; }).catch(() => { }); } return pic.b; }; // no-WebGL mode: the same bird picture, loaded on first use
@@ -21,9 +22,9 @@ void main(){ vec2 g0=texture(tG,vUv).rg; float z=g0.r*g0.r*90.; vec3 d=rayDir(vU
   vec3 c=(C*vec3(.98,1.10,.84)*1.95+S*vec3(1.,.97,.58)*uSun*3.0)*tr+hazeCol(vUv,uMist)*(1.-tr);
   c+=shaft*vec3(.90,1.,.46)*uSun*mix(.05,.62,uMist); fragColor=vec4(c,1.); }`;
 const WARP = /* glsl */`
-uniform float uT; uniform vec4 uKick[6];
+uniform float uT; uniform vec4 uKick[6];${brushGlsl(16)}
 vec2 warp(vec2 uv){ float s=uv.x<.5?0.:2.1; vec2 w=vec2(sin(uT*.47+s+uv.y*2.6)+.45*sin(uT*.91+s*2.+uv.x*7.),.7*sin(uT*.39+s+uv.x*4.)+.3*sin(uT*.83+uv.y*5.)); w*=.0032*smoothstep(1.12,.35,uv.y+.35*abs(uv.x-.5)); // hangs from above: tips move most
-  for(int i=0;i<6;i++){ vec2 q=(uv-uKick[i].xy)*vec2(1.,.62); w.y+=uKick[i].z*exp(-dot(q,q)*95.); } return w; }`;
+  for(int i=0;i<6;i++){ vec2 q=(uv-uKick[i].xy)*vec2(1.,.62); w.y+=uKick[i].z*exp(-dot(q,q)*95.); } vec3 br=brush(uv); return w+br.xy*vec2(.036,.042)*smoothstep(1.03,.45,uv.y); }`;
 const FG = BASIS + WARP + /* glsl */`
 uniform sampler2D tFSun,tFSky; uniform float uMist,uSun;
 void main(){ vec2 uv=vUv-warp(vUv); vec4 K=texture(tFSky,uv); if(K.a<.004) discard; vec3 S=texture(tFSun,uv).rgb*2.2; float n=vnoise(uv*vec2(5.,3.6)+vec2(uT*.045,-uT*.03))*.6+vnoise(uv*vec2(13.,9.)-uT*.06)*.4; S*=mix(.42,1.45,smoothstep(.30,.66,n));
@@ -53,7 +54,7 @@ const PX = .658, PY = .626; const toucan = (p, T, s) => { const land = .235, off
   if (fly) { const beat = T * 5.2, glide = p < land ? ss(.55, .72, (p / land + .15) % 1) * 0 : 0; fr = Math.floor((beat % 1) * 8); void glide; } return { x, y, fr, rot, fly }; };
 
 export default {
-  id: 'jungle', name: '熱帯雨林', kind: 'hybrid', why: '植物はすべて立体の葉として光の透けまで計算して焼き込み、手前の大きな葉・霧・光の筋・しずくは別々に動かすと、密林の奥行きと生気が出るため。',
+  id: 'jungle', touch: true, name: '熱帯雨林', kind: 'hybrid', why: '植物はすべて立体の葉として光の透けまで計算して焼き込み、手前の大きな葉・霧・光の筋・しずくは別々に動かすと、密林の奥行きと生気が出るため。',
   slider: { name: '霧と光の筋', icon: 'mist', def: .5 },
   assets: ['sun', 'sky', 'air', 'fsun', 'fsky', 'g', 'shaft', 'toucan'].map(n => `jungle/${n}.webp`),
   credits: [...['bark_willow_02', 'chinese_cedar_bark', 'forest_leaves_02'].map(n => ['Texture: ' + n, n]), ...['calathea_orbifolia_01', 'anthurium_botany_01', 'fern_02', 'pachira_aquatica_01', 'rock_moss_set_01'].map(n => ['Model: ' + n, n])].map(([what, n]) => ({ what, source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/' + n })),
@@ -62,8 +63,8 @@ export default {
     const { renderer } = env, r = env.rng('jungle'), o = { mips: false, repeat: false }, d = { ...o, srgb: false };
     const [sun, sky, air, fsun, fsky, g, shaft, tt] = await Promise.all([env.texture('jungle/sun.webp', o), env.texture('jungle/sky.webp', o), env.texture('jungle/air.webp', d), env.texture('jungle/fsun.webp', o), env.texture('jungle/fsky.webp', o), env.texture('jungle/g.webp', d), env.texture('jungle/shaft.webp', d), env.texture('jungle/toucan.webp', { sprite: true })]);
     const v = x => ({ value: x }), kick = TIPS.map(q => new THREE.Vector4(q[0], q[1], 0, 0)); while (kick.length < 6) kick.push(new THREE.Vector4());
-    const U = { tSun: v(sun), tSky: v(sky), tAir: v(air), tShaft: v(shaft), tG: v(g), tFSun: v(fsun), tFSky: v(fsky), uT: v(0), uMist: v(.5), uSun: v(1), uKick: v(kick), uRes: v(new THREE.Vector2(1920, 1080)) };
-    const pick = (...k) => Object.fromEntries(k.map(n => [n, U[n]])), bg = env.quad(BG, pick('tSun', 'tSky', 'tAir', 'tShaft', 'tG', 'uT', 'uMist', 'uSun')), fg = env.quad(FG, pick('tFSun', 'tFSky', 'uT', 'uMist', 'uSun', 'uKick'), { transparent: true, blending: THREE.CustomBlending, material: { blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } });
+    const hand = createBrush(), shift = TIPS.map(() => 0), U = { tSun: v(sun), tSky: v(sky), tAir: v(air), tShaft: v(shaft), tG: v(g), tFSun: v(fsun), tFSky: v(fsky), uT: v(0), uMist: v(.5), uSun: v(1), uKick: v(kick), ...hand.uniforms, uRes: v(new THREE.Vector2(1920, 1080)) };
+    const pick = (...k) => Object.fromEntries(k.map(n => [n, U[n]])), bg = env.quad(BG, pick('tSun', 'tSky', 'tAir', 'tShaft', 'tG', 'uT', 'uMist', 'uSun')), fg = env.quad(FG, pick('tFSun', 'tFSky', 'uT', 'uMist', 'uSun', 'uKick', 'uBr', 'uBd', 'uBn'), { transparent: true, blending: THREE.CustomBlending, material: { blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } });
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(2 * Math.atan(.57735027 * .5625) * 180 / Math.PI, 16 / 9, .2, 80); cam.up.set(0, 0, 1); cam.position.set(0, 0, 1.75); cam.lookAt(.02, 1, 1.835);
     const quadGeo = () => { const b = new THREE.InstancedBufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); b.setIndex([0, 1, 2, 0, 2, 3]); return b; }, mat = (vs, fs) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: 'precision highp float; precision highp int;\n' + env.glsl + BASIS + fs, uniforms: U, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
     const cloud = (n, pos, vs, fs) => { const b = quadGeo(); b.instanceCount = n; const P = [], Q = []; for (let i = 0; i < n; i++) { P.push(...pos()); Q.push(r(), r(), r(), r()); } b.setAttribute('iP', new THREE.InstancedBufferAttribute(new Float32Array(P), 3)); b.setAttribute('iR', new THREE.InstancedBufferAttribute(new Float32Array(Q), 4)); const m = new THREE.Mesh(b, mat(vs, fs)); m.frustumCulled = false; scene.add(m); return m; };
@@ -72,12 +73,14 @@ export default {
     const bird = env.sprite(tt, { frames: [4, 3], anchor: [.505, .28] });
     return {
       update(f) {
-        const t = f.reduced ? f.t * .5 : f.t; U.uT.value = t; U.uMist.value = f.level; U.uRes.value.set(f.w, f.h); U.uSun.value = .86 + .20 * Math.sin(t * .043 + 1) * Math.sin(t * .027 + .5);
+        hand.update(f.t); const t = f.reduced ? f.t * .5 : f.t; U.uT.value = t; U.uMist.value = f.level; U.uRes.value.set(f.w, f.h); U.uSun.value = .86 + .20 * Math.sin(t * .043 + 1) * Math.sin(t * .027 + .5);
         TIPS.forEach(([u, y, T, ph], i) => { // a drop swells, lets go, falls; the leaf springs back
-          const k = f.t / T + ph, c = k - Math.floor(k), a = c * T, fall = 1.05, grow = ss(0, .86, c), kq = a < 3 && k >= 1 ? .0042 * Math.exp(-a * 2.4) * Math.sin(a * 9) : 0; kick[i].z = kq; const [wx, wy] = warpJS(u, y, t, kq), R = .0088 * Math.pow(grow, .6), X = u + wx, Y = y + wy;
+          const k = f.t / T + ph + shift[i], c = k - Math.floor(k), a = c * T, fall = 1.05, grow = ss(0, .86, c), kq = a < 3 && k >= 1 ? .0042 * Math.exp(-a * 2.4) * Math.sin(a * 9) : 0; kick[i].z = kq; const [wx, wy] = warpJS(u, y, t, kq), R = .0088 * Math.pow(grow, .6), X = u + wx, Y = y + wy;
           arr.setXYZW(i * 2, X, Y - R * .75, R, 1.12 + .22 * grow); const fy = y - .008 - .5 * 9.5 * a * a; if (k >= 1 && a < fall && fy > -.05) arr.setXYZW(i * 2 + 1, u, fy, .0066, 1.7 + Math.min(9, a * 26)); else arr.setXYZW(i * 2 + 1, 0, -1, 0, 1); }); arr.needsUpdate = true;
         const R = f.rare; if (!R) { bird.set({ alpha: 0 }); return; } const b = toucan(R.p, R.t, R.seed), m = f.level; bird.set({ x: b.x, y: b.y - (b.fly ? .045 : 0), h: .205, frame: b.fr, rot: b.rot, alpha: Math.min(1, R.p * 40, (1 - R.p) * 40), tint: [1.02, 1.0, .88], fog: [.36, .48, .22], fogAmt: .06 + .13 * m });
       },
+      touch(p, f) { // the leaves give way, and drops hanging near the finger let go
+        const s = hand.touch(p, f.t); if (s) TIPS.forEach(([u, y, T, ph], i) => { const k = f.t / T + ph + shift[i], c = k - Math.floor(k); if (Math.hypot((p.x - u) * 16 / 9, p.y - y) < .24 && c > .25) shift[i] += 1 - c; }); return s; },
       render(f, target) { bg.render(target); renderer.setRenderTarget(target); if (f.rare) bird.render(target); renderer.setRenderTarget(target); renderer.render(scene, cam); fg.render(target); renderer.setRenderTarget(target); renderer.render(dScene, cam); },
       setTier(t) { motes.geometry.instanceCount = t === 'low' ? 70 : 150; },
     };
@@ -91,7 +94,8 @@ export default {
     a.every(6, 17, w => { const p = R() * 1.6 - .8, f = 1500 + R() * 900, n = 2 + R() * 3 | 0; for (let i = 0; i < n; i++) a.tone({ freq: f * (1 + .1 * R()), glide: .62 + R() * .7, dur: .22, gain: .018, attack: .03, pan: p, to: hall, when: w + i * (.26 + R() * .06) }); });   // bird phrases
     a.every(13, 34, w => { const p = R() * 1.6 - .8, f = 610 + R() * 90; [0, .38, .72].forEach((d, i) => a.tone({ freq: f * (i ? .86 : 1), glide: .94, dur: .34, gain: .024, attack: .07, pan: p, to: hall, when: w + d })); });                                      // dove-like call
     a.every(9, 24, w => { const p = R() * 1.4 - .7; for (let i = 0, n = 5 + R() * 7 | 0; i < n; i++) a.tone({ type: 'triangle', freq: 330 + 20 * R(), glide: .8, dur: .05, gain: .016, attack: .006, pan: p, to: hall, when: w + i * .11 }); });                         // tree frog
-    return { level(v) { bed.set(.21 + .05 * v, 2); low.set(.28 + .12 * v, 2); buzz.set(.044 - .014 * v, 2); }, rare(k, seed) { const t = a.ctx.currentTime; for (let i = 0; i < 9; i++) a.burst({ type: 'bandpass', freq: 520, q: .8, dur: .09, attack: .02, decay: .03, gain: .05, pan: .8 - i * .08, when: t + .2 + i * .19 }); [3.6, 4.15, 4.7, 5.9, 6.4].forEach(d => { a.burst({ type: 'bandpass', freq: 980 + seed * 80, q: 7, dur: .24, attack: .03, decay: .08, gain: .10, pan: .3, to: hall, when: t + d }); a.tone({ type: 'sawtooth', freq: 440 + seed * 30, glide: .86, dur: .22, gain: .006, attack: .03, pan: .3, to: hall, when: t + d }); }); } };
+    const leaves = brushSound(a, 2100, .10);
+    return { touch(p, s) { leaves(p, s); const t = a.ctx.currentTime; for (let i = 0; i < 3; i++) a.tone({ freq: 700 + R() * 1300, glide: 1.7, dur: .09, gain: .03 * s, attack: .003, pan: p.x - .5, to: hall, when: t + .25 + R() * .7 }); }, level(v) { bed.set(.21 + .05 * v, 2); low.set(.28 + .12 * v, 2); buzz.set(.044 - .014 * v, 2); }, rare(k, seed) { const t = a.ctx.currentTime; for (let i = 0; i < 9; i++) a.burst({ type: 'bandpass', freq: 520, q: .8, dur: .09, attack: .02, decay: .03, gain: .05, pan: .8 - i * .08, when: t + .2 + i * .19 }); [3.6, 4.15, 4.7, 5.9, 6.4].forEach(d => { a.burst({ type: 'bandpass', freq: 980 + seed * 80, q: 7, dur: .24, attack: .03, decay: .08, gain: .10, pan: .3, to: hall, when: t + d }); a.tone({ type: 'sawtooth', freq: 440 + seed * 30, glide: .86, dur: .22, gain: .006, attack: .03, pan: .3, to: hall, when: t + d }); }); } };
   },
   rares: [{ kind: 'toucan', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {

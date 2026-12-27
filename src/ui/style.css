@@ -173,6 +173,7 @@ html.cm-idle, html.cm-idle * { cursor: none !important; }
   background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; outline: none; pointer-events: auto; touch-action: none;
 }
 .cm-op-dark { position: absolute; inset: 0; overflow: hidden; background: #060507; }
+.cm-op-iris { position: absolute; left: 50%; top: var(--y); width: 200vmax; height: 200vmax; transform: translate(-50%, -50%) scale(1); will-change: transform; }
 .cm-op-base, .cm-op-haze { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .cm-op-base { animation: cm-fade 1.2s ease-out backwards; }
 .cm-op-light, .cm-op-marks, .cm-op-sparks { position: absolute; left: 50%; top: var(--y); width: 0; height: 0; }
@@ -197,7 +198,7 @@ html.cm-idle, html.cm-idle * { cursor: none !important; }
   margin-top: max(16px, 30 * var(--u)); font-size: max(20px, 30 * var(--u)); line-height: 1.4; font-weight: 500; letter-spacing: .08em; padding-left: .08em;
   color: #cda888; animation: cm-fade 1.6s ease-out 2.9s backwards;
 }
-.cm-op-touch { width: max(150px, 210 * var(--u)); height: max(150px, 210 * var(--u)); border-radius: 50%; background: radial-gradient(closest-side, rgb(255 190 130 / .5), rgb(255 140 70 / .2) 38%, rgb(255 110 50 / .06) 70%, transparent); pointer-events: none; }
+.cm-op-touch { width: max(150px, 210 * var(--u)); height: max(150px, 210 * var(--u)); opacity: 0; will-change: transform, opacity; pointer-events: none; }
 
 @media (max-height: 480px) { .cm-opening { --y: 31%; } }
 

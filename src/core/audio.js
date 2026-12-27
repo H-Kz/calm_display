@@ -1,8 +1,8 @@
 import { rng } from './rng.js';
 
-// ---------- shared, lazily built buffers (one set per AudioContext) ----------
-const cache = new WeakMap();
-const buf = (ctx, key, make) => { let m = cache.get(ctx); if (!m) cache.set(ctx, m = new Map()); if (!m.has(key)) m.set(key, make()); return m.get(key); };
+// ---------- shared, lazily built buffers (one set per sample rate, so they can be made before there is an AudioContext) ----------
+const cache = new Map();
+const buf = (ctx, key, make) => { let m = cache.get(ctx.sampleRate); if (!m) cache.set(ctx.sampleRate, m = new Map()); if (!m.has(key)) m.set(key, make()); return m.get(key); };
 
 function finish(b, rms, crest = 0) { // equal loudness, no DC
   let s = 0, n = 0; for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); let m = 0; for (const v of d) m += v; m /= d.length; for (let i = 0; i < d.length; i++) { d[i] -= m; s += d[i] * d[i]; } n += d.length; }
@@ -51,7 +51,7 @@ function impulse(ctx, dur, tone) {
 // ---------- one kit per scene ----------
 export class AudioKit {
   constructor(ctx, dest, seed = 1) {
-    this.ctx = ctx; this.nodes = new Set(); this.timers = []; this.dead = false; this.at = 0;
+    this.ctx = ctx; this.nodes = new Set(); this.timers = []; this.lift = 1; this.dead = false; this.at = 0;
     this.bus = ctx.createGain(); this.bus.gain.value = 0; this.bus.connect(dest);
     this.api = this.makeApi(rng('audio' + seed)); this.handle = null; this.last = -1;
   }
@@ -64,7 +64,7 @@ export class AudioKit {
       while (t.next < now + .15 && guard++ < 40 && this.timers.includes(t)) { this.at = Math.max(t.next, now); t.fn(this.at); this.at = 0; t.next += t.min + (t.max - t.min) * this.api.rng(); } }
   }
   rare(kind, seed) { if (!this.dead) this.handle?.rare?.(kind, seed); }
-  touch(p, s) { if (!this.dead) this.handle?.touch?.(p, s); }
+  touch(p, s) { if (this.dead) return; this.lift = 2.8; try { this.handle?.touch?.(p, s); } finally { this.lift = 1; } } // an answer to the finger stands out from the bed
   sources() { let n = 0; for (const x of this.nodes) if (typeof x.stop === 'function') n++; return n; }
   kill() {
     if (this.dead) return; this.dead = true; this.timers.length = 0; this.handle = null;
@@ -94,10 +94,10 @@ export class AudioKit {
       drift(target, depth = .1, rate = 1) { const g = G(depth, null); loop(buf(ctx, 'drift', () => driftBuffer(ctx)), rate).connect(g); g.connect(P(target)); return g; },
       every(min, max, fn) { const t = { min: Math.max(.02, min), max: Math.max(.02, max), fn, next: ctx.currentTime + min * random() + (max - min) * random() }; K.timers.push(t); return () => { K.timers = K.timers.filter(x => x !== t); }; },
       burst({ type = 'bandpass', freq = 1200, q = 1, dur = .2, gain = .1, pan = 0, decay = dur / 4, attack = .002, kind = 'white', when, to = out } = {}) {
-        if (K.dead) return; const t = start(when), s = track(ctx.createBufferSource()), b = N(kind); s.buffer = b; const p = panTo(pan, to), g = G(0, p), f = F(type, freq, q, g); s.connect(f);
+        if (K.dead) return; gain *= K.lift; const t = start(when), s = track(ctx.createBufferSource()), b = N(kind); s.buffer = b; const p = panTo(pan, to), g = G(0, p), f = F(type, freq, q, g); s.connect(f);
         g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.setTargetAtTime(0, t + attack, decay); s.start(t, random() * (b.duration - dur - .1)); oneShot([s], [s, f, g, p], t, t + attack + Math.max(dur, decay * 6)); },
       tone({ freq = 440, dur = 1, gain = .05, type = 'sine', attack = .01, pan = 0, glide: gl = 1, when, to = out } = {}) {
-        if (K.dead) return; const t = start(when), s = track(ctx.createOscillator()), p = panTo(pan, to), g = G(0, p); s.type = type; s.frequency.setValueAtTime(freq, t); if (gl !== 1) s.frequency.exponentialRampToValueAtTime(freq * gl, t + dur);
+        if (K.dead) return; gain *= K.lift; const t = start(when), s = track(ctx.createOscillator()), p = panTo(pan, to), g = G(0, p); s.type = type; s.frequency.setValueAtTime(freq, t); if (gl !== 1) s.frequency.exponentialRampToValueAtTime(freq * gl, t + dur);
         s.connect(g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.setTargetAtTime(0, t + attack, Math.max(.005, (dur - attack) / 5)); s.start(t); oneShot([s], [s, g, p], t, t + dur + .05); },
       reverb({ dur = 2.5, tone = .5, wet = .5, to = out } = {}) { const c = track(ctx.createConvolver()); c.buffer = impulse(ctx, dur, tone); const i = G(1, null), w = G(wet, to); i.connect(c); c.connect(w); return i; },
       wind({ gain = .1, freq = 400, to = out } = {}) { // two bands, gusting irregularly and brightening with strength
@@ -119,6 +119,14 @@ export class AudioKit {
 }
 
 function softClip(ctx) { const s = ctx.createWaveShaper(), n = 1025, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / 512 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < .4 ? a : .4 + .4 * Math.tanh((a - .4) / .4)); } s.curve = c; return s; }
+
+// Browsers allow sound only after a tap. Building the noise takes about 0.1 s, so it is done beforehand, in small steps, while the opening waits.
+export function prepareAudio(def, sr = 48000) {
+  if (typeof OfflineAudioContext === 'undefined' || !def?.audio) return;
+  const ctx = new OfflineAudioContext(2, 128, sr), idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 60));
+  const steps = [...['pink', 'brown', 'white'].map(k => () => buf(ctx, k, () => noiseBuffer(ctx, k))), () => buf(ctx, 'drift', () => driftBuffer(ctx)), () => { const k = new AudioKit(ctx, ctx.destination, def.id); try { k.begin(def, .5); } finally { k.kill(); } }];
+  const next = () => { const s = steps.shift(); if (!s) return; try { s(); } catch (e) { console.warn('sound preparation', e); return; } idle(next); }; idle(next);
+}
 
 export class AudioEngine {
   constructor(engine) { this.engine = engine; this.ctx = null; this.kit = null; this.dying = new Set(); this.vol = 1; this.paused = false; }
@@ -150,10 +158,10 @@ export class AudioEngine {
 }
 
 // used by tools/audio.mjs: the same kit in an OfflineAudioContext, with a.every() ticking on the audio clock
-export async function renderOffline(def, { level = .5, dur = 20, rare, rareAt = 4 } = {}) {
+export async function renderOffline(def, { level = .5, dur = 20, rare, rareAt = 4, touch } = {}) {
   const sr = 44100, ctx = new OfflineAudioContext(2, sr * dur, sr), k = new AudioKit(ctx, ctx.destination, def.id); k.begin(def, level); k.bus.gain.cancelScheduledValues(0); k.bus.gain.value = 1; k.bus.gain.setValueAtTime(1, 0);
   k.tick(level); let fired = false; const start = k.nodes.size; let live = 0;
-  for (let t = .1; t < dur - .05; t += .1) ctx.suspend(t).then(() => { if (rare && !fired && ctx.currentTime >= rareAt) { fired = true; k.rare(rare, .37); } k.tick(level); live = Math.max(live, k.nodes.size); ctx.resume(); });
+  for (let t = .1; t < dur - .05; t += .1) ctx.suspend(t).then(() => { if (rare && !fired && ctx.currentTime >= rareAt) { fired = true; k.rare(rare, .37); } if (touch && ctx.currentTime >= rareAt && ctx.currentTime < rareAt + 3) k.touch({ x: .3 + .15 * (ctx.currentTime - rareAt), y: .4, phase: ctx.currentTime < rareAt + .15 ? 'down' : 'move' }, 1); k.tick(level); live = Math.max(live, k.nodes.size); ctx.resume(); });
   const b = await ctx.startRendering(); const end = k.nodes.size; k.kill();
   return { buffer: b, nodesStart: start, nodesMax: live, nodesEnd: end, nodesAfterStop: k.nodes.size };
 }

@@ -63,8 +63,8 @@ Any assets must be CC0 / public domain / MIT (Poly Haven, ambientCG, NASA). Resi
 - `node tools/build.mjs` -> dist html;  `node tools/posters.mjs [ids]` -> assets/posters/<id>.webp + thumbs
 Each tool opens its own headless Chrome and must close it (also on error). Several agents run these at once: use random ports and own profile dirs.
 
-## Touch (six scenes only)
-`touch: true` in the definition and `inst.touch(p, f)`: p = {x, y (0..1, y up), phase 'down'|'move'|'up'}; return a strength 0..1, 0 = nothing there. `audio()` may return `touch(p, s)` for a soft sound. The UI sends touches above the lowest 16% of the screen while the dock is hidden; without WebGL the scene is not touchable. Check with `node tools/touch.mjs <id> --x --y [--x2 --y2] --after`.
+## Touch (nine scenes only)
+`touch: true` in the definition and `inst.touch(p, f)`: p = {x, y (0..1, y up), phase 'down'|'move'|'up'}; return a strength 0..1, 0 = nothing there. `audio()` may return `touch(p, s)` for a soft sound. The UI sends touches above the lowest 16% of the screen while the dock is hidden; without WebGL the scene is not touchable. For plants use `shared/brush.js` (lean, spring back). Check with `node tools/touch.mjs <id> --x --y [--x2 --y2] --after`.
 
 ## Quality loop (scene agents)
 Build → shot → LOOK at the PNG with the Read tool → list what looks fake → fix. At least 4 rounds per scene, including level 0/.5/1, mid-rare and two different t. Compare against what a photograph of the place looks like: light direction, aerial perspective, value structure, natural irregularity, edge softness, material response. Repetition, uniform noise, hard vector edges, flat fills, plastic highlights and symmetric layouts are defects.
