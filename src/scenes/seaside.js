@@ -1,4 +1,5 @@
 // Sunset beach: photographic CC0 sky (relit, slow drift), real wave spectrum, analytic shoaling breakers + swash.
+import { levelled, shimmer } from './shared/levels.js';
 import * as THREE from 'three';
 import { WAVES, FOAM, SKYQUAD, SEA_V, SEA_F, DOL_V, DOL_F, SPRAY_V, SPRAY_F } from './seaside/shaders.js';
 
@@ -30,7 +31,7 @@ function paintDolphin(c) { // side view, about 1 unit long, nose right (fallback
 export default {
   id: 'seaside', name: '海辺の夕景', kind: '3d', why: '波の起伏、砕ける波、太陽の映り込みは立体と光の計算でこそ本物らしく動くため。空は実写素材を使う。',
   slider: { name: '波と夕日の強さ', icon: 'wave', def: .5 },
-  assets: ['seaside/sky.webp', 'seaside/sand.webp', 'seaside/sand_n.webp'],
+  assets: ['seaside/sky.webp', 'seaside/sand.webp', 'seaside/sand_n.webp', 'seaside/lo.webp', 'seaside/hi.webp'],
   credits: [{ what: '夕焼け空 The Sky Is On Fire (Greg Zaal)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/the_sky_is_on_fire' }, { what: '砂 Damp Beach Sand', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/a/damp_beach_sand' }],
   post: { exposure: 1.12, bloom: .3, bloomThreshold: 1.1, vignette: .22 },
   async create(env) {
@@ -88,7 +89,8 @@ export default {
   },
   rares: [{ kind: 'dolphin', dur: 9, weight: 1 }],
   fallback: { draw(fx, f) {
-    const { ctx, w, h } = fx, t = f.t; fx.shimmer(0, .585, 1, .24, .0012 + .0016 * f.level);
+    const still = levelled(fx, 'seaside', f.level, .5);
+    const { ctx, w, h } = fx, t = f.t; shimmer(fx, still, f.t, 0, .585, 1, .24, .0012 + .0016 * f.level);
     fx.glow(.662, .5, .5, [255, 128, 40], .05 + .3 * f.level); fx.glow(.662, .53, .06, [255, 214, 150], .35 + .5 * f.level);
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; // glitter column
     for (let i = 0; i < 46; i++) { const q = i / 46, y = .585 + .25 * q * q + .004 * Math.sin(t * 1.3 + i * 2.1), a = Math.max(0, Math.sin(t * (.9 + (i * 37 % 11) * .07) + i * 4.7)); ctx.fillStyle = `rgba(255,190,110,${(.12 + .3 * f.level) * a})`; const W = (.012 + .022 * q) * w * (.5 + .5 * a), x = .662 * w + Math.sin(i * 7.3 + t * .8) * (.004 + .014 * q) * w; ctx.beginPath(); ctx.ellipse(x, y * h, W * .5, (.0012 + .003 * q) * h, 0, 0, 7); ctx.fill(); }

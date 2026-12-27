@@ -48,17 +48,17 @@ const BOX = [.255, .252, .49, .49 * 16 / 9], ss = (a, b, x) => { x = Math.min(1,
 // smooth 1D noise, -1..1
 const h1 = n => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); }, n1 = (x, s) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return (h1(i % 4096 + s) * (1 - u) + h1((i + 1) % 4096 + s) * u) * 2 - 1; };
 
-// cat: walks in, lies down and curls up, sleeps, gets up, walks out. Frames 0-11 = walk cycle, 12-19 = lying down.
+// cat: walks in, lies down and curls up, sleeps, gets up, walks out. Frames 0-23 = walk cycle, 24-48 = lying down (bake/catrender.py).
 function catAt(t) {
   const X = .435, v = .215, w = 1.62; // resting place, walking speed (screen widths/s), steps/s: matched so that the paws do not slide
-  if (t < 3.6) return { x: X + (3.6 - t) * v, f: (t * w + .2) % 1 * 12, m: 'walk' };
-  if (t < 4.9) return { x: X, f: 12 + 7 * ss(3.6, 4.9, t), m: 'lie' };
-  if (t < 6.9) return { x: X, f: 19, m: 'sleep' };
-  if (t < 7.9) return { x: X, f: 12 + 7 * (1 - ss(6.9, 7.9, t)), m: 'lie' };
-  return { x: X - (t - 7.9) * v, f: ((t - 7.9) * w) % 1 * 12, m: 'walk' };
+  if (t < 3.6) return { x: X + (3.6 - t) * v, f: (t * w + .2) % 1 * 24, m: 'walk' };
+  if (t < 4.9) return { x: X, f: 24 + 24 * ss(3.6, 4.9, t), m: 'lie' };
+  if (t < 6.9) return { x: X, f: 48, m: 'sleep' };
+  if (t < 7.9) return { x: X, f: 24 + 24 * (1 - ss(6.9, 7.9, t)), m: 'lie' };
+  return { x: X - (t - 7.9) * v, f: ((t - 7.9) * w) % 1 * 24, m: 'walk' };
 }
 
-const catSheet = sheet('campfire/cat.webp', 5, 4);
+const catSheet = sheet('campfire/cat.webp', 7, 7);
 
 export default {
   id: 'campfire', name: '焚き火', kind: '3d', why: '炎・光・影が互いに影響し合うので、3Dの光の計算と炎の流体シミュレーションで作ると本物に最も近づく。',
@@ -77,7 +77,7 @@ export default {
     const r = env.rng('sparks'), N = 34, seed = new Float32Array(N * 4).map(() => r()), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = N;
     const sm = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SPV, fragmentShader: SPF, uniforms: { uT: { value: 0 }, uLevel: { value: .6 } }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     const sparks = new THREE.Mesh(g, sm); sparks.frustumCulled = false; const scene = new THREE.Scene(), cam = new THREE.Camera(); scene.add(sparks);
-    const sprite = o => env.sprite(cat, { frames: [5, 4], h: H, anchor: [.5, 0], rimDir: [.001, .014], ...o }), A = sprite(), B = sprite(), sh = sprite({ soft: 3.2, tint: [0, 0, 0] });
+    const sprite = o => env.sprite(cat, { frames: [7, 7], h: H, anchor: [.5, 0], rimDir: [.001, .014], ...o }), A = sprite(), B = sprite(), sh = sprite({ soft: 3.2, tint: [0, 0, 0] });
     let light = 1;
     return { feedback: true,
       update(f) {
@@ -90,7 +90,7 @@ export default {
         for (; steps > 0; steps--) { time += 1 / 60; fire.step(time, f.level); }
         U.tS.value = fire.texture; q.render(target);
         const R = f.rare; if (R) {
-          const c = catAt(R.p * 10), a = Math.min(1, R.p * 10 / .5, (1 - R.p) * 10 / .9), i = Math.floor(c.f), w = c.f - i, nx = c.m === 'walk' ? (i + 1) % 12 : Math.min(19, i + 1), br = c.m === 'sleep' ? 1 + .016 * Math.sin((R.p * 10 - 4.9) * 2.4) : 1, y = .012, e = .55 + .45 * Math.min(1.5, light), dim = ss(.0, .16, c.x) * (1 - .5 * ss(.86, 1.05, c.x));
+          const c = catAt(R.p * 10), a = Math.min(1, R.p * 10 / .5, (1 - R.p) * 10 / .9), i = Math.floor(c.f), w = c.f - i, nx = c.m === 'walk' ? (i + 1) % 24 : Math.min(48, i + 1), br = c.m === 'sleep' ? 1 + .016 * Math.sin((R.p * 10 - 4.9) * 2.4) : 1, y = .012, e = .55 + .45 * Math.min(1.5, light), dim = ss(.0, .16, c.x) * (1 - .5 * ss(.86, 1.05, c.x));
           sh.set({ x: c.x, y: y + .066, h: -H * .42, alpha: .62 * a, frame: i }); sh.render(target);
           sh.set({ x: c.x, y: y - .010, h: H, alpha: .55 * a, frame: i }); sh.render(target); // dark contact line under the paws and belly
           for (const [sp, fr, al] of w > .02 ? [[A, i, 1], [B, nx, w]] : [[A, i, 1]]) { sp.set({ x: c.x, y, h: H * br, frame: fr, alpha: a * al, tint: [1.20 * e * dim, 1.10 * e * dim, .96 * e * dim], rim: [.20 * e * dim, .085 * e * dim, .026 * e * dim] }); sp.render(target); }
@@ -99,9 +99,10 @@ export default {
       } };
   },
   audio(a) {
-    const warm = a.filter('lowpass', 5200, .5), cr = a.crackle({ gain: .34, to: warm }), roar = a.noise('brown', { gain: .20, type: 'lowpass', freq: 210 }), flut = a.noise('pink', { gain: .035, type: 'bandpass', freq: 480, q: .6 }), air = a.wind({ gain: .03, freq: 260 });
+    const warm = a.filter('lowpass', 5200, .5), soft = a.track(a.ctx.createWaveShaper()); soft.curve = Float32Array.from({ length: 1025 }, (_, i) => { const x = i / 512 - 1, m = Math.abs(x); return Math.sign(x) * (m < .12 ? m : .12 + .13 * Math.tanh((m - .12) / .13)); }); warm.disconnect(); warm.connect(soft); soft.connect(a.out); // rounds off only the sharpest cracks
+    const cr = a.crackle({ gain: .34, to: warm }), roar = a.noise('brown', { gain: .20, type: 'lowpass', freq: 210 }), flut = a.noise('pink', { gain: .035, type: 'bandpass', freq: 480, q: .6 }), air = a.wind({ gain: .03, freq: 260 });
     a.drift(roar, .08, 3.1); a.drift(flut, .022, 5.3); a.drift(cr, .12, 1.7); let lv = .6;
-    a.every(1.2, 5.5, t => { const n = 1 + (a.rng() * 3 | 0), p = a.rng() * .8 - .4; for (let i = 0; i < n; i++) a.burst({ type: 'bandpass', freq: 700 + 2400 * a.rng(), q: 1.2, dur: .09, decay: .012 + .02 * a.rng(), gain: (.05 + .08 * a.rng()) * (.75 + .08 * lv), pan: p, when: t + i * (.03 + .09 * a.rng()) }); });
+    a.every(1.2, 5.5, t => { const n = 1 + (a.rng() * 3 | 0), p = a.rng() * .8 - .4; for (let i = 0; i < n; i++) a.burst({ type: 'bandpass', freq: 700 + 2400 * a.rng(), q: 1.2, dur: .09, decay: .012 + .02 * a.rng(), gain: (.045 + .06 * a.rng()) * (.75 + .08 * lv), pan: p, to: warm, when: t + i * (.03 + .09 * a.rng()) }); });
     a.every(9, 26, t => { a.burst({ type: 'lowpass', freq: 260, q: .8, dur: .3, decay: .06, gain: .13, attack: .004, when: t }); a.burst({ type: 'bandpass', freq: 1500, q: .7, dur: .5, decay: .12, gain: .028, attack: .02, when: t + .05 }); }); // a log settles
     return {
       level(v) { lv = v; cr.set(.27 + .07 * v); roar.set(.11 + .17 * v); flut.set(.018 + .036 * v); air.set(.03); },

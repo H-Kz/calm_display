@@ -1,4 +1,5 @@
 // Giza-like pyramids at dusk. Land = our own offline ray-march (exact planes, dunes, penumbra) stored as sun light / sky light / distance, relit here.
+import { levelled } from './shared/levels.js';
 import { critters } from './shared/critter.js';
 import { soft } from './shared/soft.js';
 const HZ = .36, SX = .205, SY = .475;
@@ -17,9 +18,9 @@ float crest(float x){ float a=mix(.111,.185,sat(x/.21)); a=mix(a,.2215,smoothste
 void main(){ vec2 uv=vUv; vec2 p=vec2((uv.x-SUN.x)*16./9.,uv.y-SUN.y); float r=length(p), R=.058, h=uv.y-HZ; float dust=mix(.03,.78,uL*uL*.55+uL*.45);
   vec3 c=skyAt(uv,dust);
   // brushed cirrus, thinning out as the dust rises
-  vec2 q=vec2(uv.x*1.5+h*1.1,h*4.6-uv.x*.9); vec2 w=vec2(fbm(q*.9+uT*.0011,3),fbm(q*.9+7.,3)); float ci=fbm(q*vec2(1.2,2.3)+w*.9+vec2(-uT*.0021,3.),6); float cm=smoothstep(.02,.62,ci)*smoothstep(.06,.24,h)*(1.-.75*dust);
+  vec2 q=vec2(uv.x*1.5+h*1.1,h*4.6-uv.x*.9); float cm=0.; if(h>.06){ vec2 w=vec2(fbm(q*.9+uT*.0011,3),fbm(q*.9+7.,3)); float ci=fbm(q*vec2(1.2,2.3)+w*.9+vec2(-uT*.0021,3.),5); cm=smoothstep(.02,.62,ci)*smoothstep(.06,.24,h)*(1.-.75*dust); }
   c=mix(c,vec3(1.02,.52,.30)*(.42+.75*exp(-r*1.5)),cm*.62);
-  float lo=smoothstep(.05,.45,fbm(vec2(uv.x*1.6-uT*.0013,h*26.)+4.,5))*smoothstep(.015,.05,h)*smoothstep(.2,.08,h); c=mix(c,c*vec3(.80,.66,.66),lo*.55*(1.-.5*dust));
+  float lo=0.; if(h>.015&&h<.2) lo=smoothstep(.05,.45,fbm(vec2(uv.x*1.6-uT*.0013,h*26.)+4.,4))*smoothstep(.015,.05,h)*smoothstep(.2,.08,h); c=mix(c,c*vec3(.80,.66,.66),lo*.55*(1.-.5*dust));
   float disc=smoothstep(R+.0012,R-.0012,r); vec3 sc=mix(vec3(3.2,.85,.13),vec3(7.,2.9,.75),smoothstep(-R,R,p.y))*mix(1.12,.42,dust)*(1.-.2*sat(r/R)*sat(r/R)); c=mix(c,sc*(1.-.3*lo),disc);
   vec4 A=texture(tSky,uv); float s=texture(tSun,uv).r, dc=texture(tDep,uv).r, yc0=crest(uv.x);
   if(abs(uv.y-yc0)<.012){ vec2 tg=vec2(1.,(crest(uv.x+.004)-crest(uv.x-.004))/.008)*min(.0016,min(uv.x,1.-uv.x)*.24); for(int i=1;i<5;i++){ vec2 o=tg*float(i); A+=texture(tSky,uv+o)+texture(tSky,uv-o); s+=texture(tSun,uv+o).r+texture(tSun,uv-o).r; dc+=texture(tDep,uv+o).r+texture(tDep,uv-o).r; } A/=9.; s/=9.; dc/=9.; }
@@ -27,19 +28,19 @@ void main(){ vec2 uv=vUv; vec2 p=vec2((uv.x-SUN.x)*16./9.,uv.y-SUN.y); float r=l
   float stone=smoothstep(520.,600.,dist)*smoothstep(HZ-.012,HZ+.004,uv.y); vec3 alb=mix(vec3(.66,.41,.225),vec3(.60,.44,.285),stone);
   vec3 sunC=vec3(3.1,1.42,.55)*mix(1.12,.50,dust), amb=mix(vec3(.235,.225,.32),vec3(.44,.27,.175),.25+dust*.62)*mix(.92,1.05,dust);
   // sand creeping over the ground, seen in perspective
-  float dep=max(HZ-uv.y,.002); vec2 g=vec2((uv.x-.5)/dep,1./dep); float str=fbm(vec2(g.x*.55-uT*1.15,g.y*1.7+.25*snoise(vec2(g.x*.4-uT*.5,g.y*.8))),4); float cr=smoothstep(.02,.55,str)*(1.-stone)*smoothstep(0.,.05,dep)*uL;
+  float dep=max(HZ-uv.y,.002); vec2 g=vec2((uv.x-.5)/dep,1./dep); float cr=0.; if(dep>.0021){ float str=fbm(vec2(g.x*.55-uT*1.15,g.y*1.7+.25*snoise(vec2(g.x*.4-uT*.5,g.y*.8))),4); cr=smoothstep(.02,.55,str)*(1.-stone)*smoothstep(0.,.05,dep)*uL; }
   float nd=smoothstep(.0,-.012,uv.y-yc0)*(1.-stone); float rp=(texture(tRip,uv).r*2.-1.)*nd;
   // raking light: faces toward the sun catch it, lee sides fall into blue shade
-  float gz=(.35+.65*fbm(vec2(uv.x*2.3+3.,uv.y*7.),3)+.5)*nd; s=max(s*(1.+.75*rp),0.)+max(rp,0.)*.105*gz; k*=1.+.40*rp;
+  float gz=0.; if(nd>0.) gz=(.35+.65*fbm(vec2(uv.x*2.3+3.,uv.y*7.),3)+.5)*nd; s=max(s*(1.+.75*rp),0.)+max(rp,0.)*.105*gz; k*=1.+.40*rp;
   vec3 land=alb*(s*sunC*(1.+.3*stone)+k*amb*(1.-.12*stone)); land+=alb*(sunC*(.05+.38*min(s,.6))+amb*.22)*cr;
   // air between: dust lit by the low sun
-  vec3 air=skyAt(vec2(uv.x,HZ+.02),dust); float hz=1.-exp(-dist*mix(.00016,.00135,dust)); float roll=fbm(vec2(uv.x*3.2-uT*.021,(uv.y-HZ)*13.),4); hz=sat(hz*(1.+roll*.7*uL*smoothstep(60.,500.,dist))); hz=max(hz,smoothstep(1250.,1500.,dist)); land=mix(land,air*mix(.92,.86,dust),hz);
+  vec3 air=skyAt(vec2(uv.x,HZ+.02),dust); float hz=1.-exp(-dist*mix(.00016,.00135,dust)); float roll=0.; if(a>0.) roll=fbm(vec2(uv.x*3.2-uT*.021,(uv.y-HZ)*13.),4); hz=sat(hz*(1.+roll*.7*uL*smoothstep(60.,500.,dist))); hz=max(hz,smoothstep(1250.,1500.,dist)); land=mix(land,air*mix(.92,.86,dust),hz);
   // crest lip, one grain layer thick, catching the sun
   if(abs(uv.y-yc0)<.02){ float up0=(texture(tDep,uv+vec2(0.,.0014)).r+texture(tDep,uv+vec2(0.,.0024)).r+texture(tDep,uv+vec2(0.,.0034)).r)/3., lip=smoothstep(.0,.09,min(up0,.93)-dc)*smoothstep(.02,.0,abs(uv.y-yc0))*(1.-stone); land+=sunC*alb*lip*.20*(.6+.8*vnoise(vec2(uv.x*22.,3.))); }
   c=mix(c,land,a);
   // spindrift blown off the crest
-  float yc=crest(uv.x)+.001, up=uv.y-yc; float n=fbm(vec2(uv.x*13.-uT*.62,up*70.+uT*.10-uv.x*4.),4), n2=vnoise(vec2(uv.x*7.-uT*.33,uT*.21)); float pl=smoothstep(-.12,.55,n)*exp(-max(up,0.)/(.004+.022*n2*uL))*smoothstep(-.003,.001,up)*smoothstep(.12,.7,n2);
-  float sn=smoothstep(.05,.6,fbm(vec2(uv.x*34.-uT*1.5,up*330.+uv.x*9.),3))*exp(-max(up,0.)/.0055)*smoothstep(-.001,.001,up)*smoothstep(.25,.75,n2); c+=air*(pl*.62*smoothstep(.02,1.,uL)+sn*.42*smoothstep(.0,.5,uL));
+  float yc=crest(uv.x)+.001, up=uv.y-yc; if(up>-.003&&up<.2){ float n=fbm(vec2(uv.x*13.-uT*.62,up*70.+uT*.10-uv.x*4.),4), n2=vnoise(vec2(uv.x*7.-uT*.33,uT*.21)); float pl=smoothstep(-.12,.55,n)*exp(-max(up,0.)/(.004+.022*n2*uL))*smoothstep(-.003,.001,up)*smoothstep(.12,.7,n2);
+  float sn=smoothstep(.05,.6,fbm(vec2(uv.x*34.-uT*1.5,up*330.+uv.x*9.),3))*exp(-max(up,0.)/.0055)*smoothstep(-.001,.001,up)*smoothstep(.25,.75,n2); c+=air*(pl*.62*smoothstep(.02,1.,uL)+sn*.42*smoothstep(.0,.5,uL)); }
   // slow veils in front of the pyramids
   float v=fbm(vec2(uv.x*2.1-uT*.030,uv.y*5.5+uT*.004),4); c=mix(c,air*.95,sat(smoothstep(-.05,.62,v)*exp(-abs(uv.y-.37)*8.)*.62*uL*uL));
   fragColor=vec4(c,1.); }`;
@@ -61,7 +62,7 @@ const track = (i, R) => { const x = .455 + .148 * R.p + .05 * (R.seed - .5) - i 
 
 export default {
   id: 'egypt', name: 'エジプト砂漠', kind: 'hybrid', why: 'ピラミッドと砂丘は立体の光と影が命なので3D計算で正確に描いて焼き込み、毎秒の描画では光・砂・空気だけを動かして車載でも軽くした。',
-  slider: { name: '風と砂ぼこり', icon: 'wind', def: .4 }, assets: ['egypt/sun.webp', 'egypt/sky.webp', 'egypt/dep.webp', 'egypt/camel.webp'],
+  slider: { name: '風と砂ぼこり', icon: 'wind', def: .4 }, assets: ['egypt/sun.webp', 'egypt/sky.webp', 'egypt/dep.webp', 'egypt/camel.webp', 'egypt/lo.webp', 'egypt/hi.webp'],
   credits: [{ what: 'ラクダのシルエット (Camelus dromedarius, Katy Lawler)', source: 'PhyloPic', license: 'CC0 1.0', url: 'https://www.phylopic.org/images/93c5e5b0-6606-4e10-97e8-699156c57042' }],
   post: { exposure: 1, bloom: .32, bloomThreshold: 1.05, vignette: .28 },
   async create(env) {
@@ -97,6 +98,7 @@ export default {
   },
   rares: [{ kind: 'caravan', dur: 10, weight: 1 }],
   fallback: { draw(fx, f) {
+    levelled(fx, 'egypt', f.level, .4);
     const v = f.level; fx.glow(SX, 1 - SY, .45, [255, 170, 90], .22 - .12 * v); fx.mist(.62, .22, [226, 160, 104], .5 * v); fx.mist(.8, .12, [232, 170, 112], .28 * v); fx.dust(4 + 10 * v, [255, 205, 150], .14);
     if (f.rare) { const R = f.rare, al = Math.min(1, R.p * 5, (1 - R.p) * 5); for (let i = 0; i < N; i++) { const q = track(i, R), k = (q.x - track(i, { p: 0, seed: R.seed }).x) / (H * 9 / 16) / STEP + i * .37; fx.sprite(c => camel2d(c, k, i), q.x, 1 - q.y - H / 2, H, al); } }
   } },

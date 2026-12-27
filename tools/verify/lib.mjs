@@ -27,14 +27,14 @@ const PAGE = () => { // helpers used inside the page
       let s = 0; const bw = Math.ceil(w / B), bl = new Float32Array(bw * Math.ceil(h / B)); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, v = (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3; s += v; bl[(y / B | 0) * bw + (x / B | 0)] += v; }
       let m = 0, mi = 0; for (let i = 0; i < bl.length; i++) if (bl[i] > m) { m = bl[i]; mi = i; } return { mean: s / (w * h), block: m / (B * B), at: [(mi % bw + .5) * B / w, ((mi / bw | 0) + .5) * B / h] }; } };
 };
-export async function open({ boot = null, w = 1920, h = 1080, nogl = false, args = [], init, touch = false } = {}, fn) {
+export async function open({ boot = null, w = 1920, h = 1080, nogl = false, args = [], init, touch = false, opening = false } = {}, fn) {
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'calmv-' + process.pid + '-')); let b; const log = [], net = [];
   try {
     b = await puppeteer.launch({ executablePath: CHROME, headless: true, pipe: true, userDataDir: prof, protocolTimeout: 240000, defaultViewport: { width: w, height: h, deviceScaleFactor: 1, hasTouch: touch },
       args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--no-first-run', '--hide-scrollbars', '--enable-precise-memory-info', '--js-flags=--expose-gc', '--disable-features=CalculateNativeWinOcclusion', ...args] });
     const p = await b.newPage(); await p.setOfflineMode(true);
     p.on('request', r => { if (!/^(file|data|blob|about):/.test(r.url())) net.push(r.url()); }); p.on('console', m => { if (/error|warn/.test(m.type())) log.push(m.type() + ': ' + m.text().slice(0, 400)); }); p.on('pageerror', e => log.push('pageerror: ' + String(e?.stack || e).slice(0, 400)));
-    if (nogl) await p.evaluateOnNewDocument(NOGL); await p.evaluateOnNewDocument(PAGE); if (boot) await p.evaluateOnNewDocument(x => { window.__calmBoot = x; }, boot); if (init) await p.evaluateOnNewDocument(init);
+    if (nogl) await p.evaluateOnNewDocument(NOGL); await p.evaluateOnNewDocument(PAGE); if (boot) await p.evaluateOnNewDocument(x => { window.__calmBoot = x; }, boot); if (init) await p.evaluateOnNewDocument(init); if (!opening) await p.evaluateOnNewDocument(() => { try { if (!localStorage.getItem('calm-mode')) localStorage.setItem('calm-mode', '{"opened":true}'); } catch { } }); // the opening has its own check (opening.mjs)
     const go = async () => { await p.goto(pathToFileURL(HTML).href, { waitUntil: 'domcontentloaded', timeout: 90000 }); await p.waitForFunction(() => window.__calm, { timeout: 30000 }); };
     await go(); return await fn(p, { log, net, browser: b, go });
   } finally { try { await Promise.race([b?.close(), wait(5000)]); } catch { } try { b?.process()?.kill(); } catch { } for (let i = 0; i < 10; i++) try { fs.rmSync(prof, { recursive: true, force: true }); break; } catch { await wait(300); } }

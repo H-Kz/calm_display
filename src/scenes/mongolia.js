@@ -63,8 +63,8 @@ function gallop(c, ph, col = '#f2f2f2', dk = '#5a5552') {
 const hs = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 // herd: one loose bunch behind the gers, denser in the middle, two foals
 const NH = 19, HORSE = Array.from({ length: NH }, (_, i) => ({ x: 21 * (.5 + .5 * Math.sign(hs(i, 1) - .5) * Math.pow(Math.abs(hs(i, 1) * 2 - 1), 1.3)) + 2 * hs(i, 5), z: 151 + 15 * hs(i, 2), k: i % 9 === 4 ? .68 : .88 + .22 * hs(i, 3), ph: hs(i, 4), c: Math.floor(hs(i, 7) * 7) }));
-const SPEED = 17.6, DUR = 11.5; // m/s; the stride phase comes from the distance run, so contact always matches the ground speed
-const herd = (i, R) => { const h = HORSE[i], x = 93 + h.x - R.t * SPEED + 1.1 * Math.sin(R.t * (.5 + .3 * h.ph) + i * 2.2); return { x, z: h.z, ph: (((h.ph - x / (STRIDE * 1.5 * h.k)) % 1) + 1) % 1, a: Math.min(1, (DUR - R.t) * 1.6) }; };
+const SPEED = 17.6, DUR = 10; // m/s; the stride phase comes from the distance run, so contact always matches the ground speed
+const herd = (i, R) => { const h = HORSE[i], x = 84 + h.x - R.t * SPEED + 1.1 * Math.sin(R.t * (.5 + .3 * h.ph) + i * 2.2); return { x, z: h.z, ph: (((h.ph - x / (STRIDE * 1.5 * h.k)) % 1) + 1) % 1, a: Math.min(1, R.t * 2, Math.max(0, (DUR - R.t) / 1.8 - h.ph * .25)) }; };
 const GERS = [[-.202, .040], [-.083, .032], [-.284, .030]];
 
 export default {
@@ -98,7 +98,7 @@ export default {
         gz.forEach((o, i) => { const up = Math.max(0, Math.sin(t * .09 + i * 2.1) - .72) * 3.4; o.parts[0].bend(0, -.62 + .62 * Math.min(1, up) + .04 * Math.sin(t * .7 + i)); o.parts[1].bend(0, .20 * Math.sin(t * 1.1 + i * 2) * (.5 + .5 * Math.sin(t * .31 + i)) - .12 * f.level); o.breathe(.003 * Math.sin(t * 1.1 + i)); });
         const R = f.rare; D.forEach(d => { d.w = 0; });
         for (const { s, g, i } of run) { if (!R) { s.set({ alpha: 0 }); g.set({ alpha: 0 }); continue; } const q = herd(i, R), H = HORSE[i], u = 1.5 * H.k / (q.z * KY), [x, y] = at(q.x, q.z), ph = q.ph; s.set({ x, y: y + u * .60, h: u * 192 / 84, alpha: q.a, frame: Math.floor(ph * FR) }); g.set({ x: x + u * .10, y: y - u * .01, h: u * .62, alpha: .62 * q.a }); }
-        if (R) for (let k = 0; k < 12; k++) { const [x, y] = at(97 + k * 4.2 - R.t * SPEED, 158 - 5 * Math.sin(k * 2.3)); D[k].set(x, .0015 + y + .0007 * k, .0095 + .0013 * k, .62 * Math.pow(1 - k / 12, .7)); }
+        if (R) for (let k = 0; k < 12; k++) { const [x, y] = at(88 + k * 4.2 - R.t * SPEED, 158 - 5 * Math.sin(k * 2.3)); D[k].set(x, .0015 + y + .0007 * k, .0095 + .0013 * k, .62 * Math.pow(1 - k / 12, .7) * Math.min(1, R.t * 2, (DUR - R.t) / 1.8)); }
       },
       render(f, target) { back.render(target); for (const s of flock) s.s.render(target); if (f.rare) { for (const o of run) o.g.render(target); for (const o of run) o.s.render(target); dust.render(target); gers.render(target); } C.render(target); front.render(target); },
     };
