@@ -11,7 +11,10 @@ void main(){ vec3 d=rayDir(vUv); float sky=texture(tD,vUv).g; vec3 c=vec3(0);
   vec3 S=texture(tS,vUv).rgb*1.2, W=texture(tW,vUv).rgb*1.6; S*=1.+4.5*smoothstep(.80,1.18,S.r); W*=1.+.7*smoothstep(.55,1.5,W.r); // lamp heads were clipped in the file: give them back their brilliance
   // most windows never change. Now and then one fades out or in over several seconds.
   float fade=1.; for(int k=0;k<2;k++){ float fk=float(k); vec2 cs=mix(vec2(150.,96.),vec2(86.,60.),fk); vec2 id=floor(vUv*cs+fk*.37); float h=hash21(id+fk*51.); if(h<.16){ float per=70.+110.*hash21(id+7.+fk), ph=fract(uT/per+hash21(id+13.)); float off=smoothstep(.0,7./per,ph)*(1.-smoothstep(.42,.42+7./per,ph)); fade*=1.-.82*off; } }
-  S*=mix(.70,1.,smoothstep(0.,.09,dot(S,vec3(.3,.6,.1)))); c+=(S*mix(.92,1.12,uLevel)+W*mix(.62,1.38,uLevel)*fade)*(1.-sky);
+  fade=mix(1.,fade,smoothstep(.10,.28,max(W.r,W.b))); // only real windows, not faint reflections on roofs
+  S*=mix(.92,1.,smoothstep(0.,.09,dot(S,vec3(.3,.6,.1)))); c+=(S*mix(.92,1.12,uLevel)+W*mix(.62,1.38,uLevel)*fade)*(1.-sky);
+  // obstruction lights on the highest masts: dim, breathing over about seven seconds, each in its own time
+  vec2 av[6]=vec2[6](vec2(266.,184.),vec2(555.,221.),vec2(1270.,113.),vec2(1421.,141.),vec2(843.,250.),vec2(1037.,141.)); for(int i=0;i<6;i++){ vec2 q=vUv*vec2(1920.,1080.)-vec2(av[i].x,1080.-av[i].y); c+=vec3(1.,.09,.04)*(.35+.65*(.5+.5*sin(uT*(.83+.05*float(i))+float(i)*1.9)))*(i<1?1.5:.9)*exp(-dot(q,q)/(i<1?3.6:2.4)); }
   fragColor=vec4(c,1); }`;
 const env01 = p => Math.min(1, p * 7, (1 - p) * 7), sm = x => x * x * (3 - 2 * x);
 
@@ -20,7 +23,7 @@ export default {
   why: '建物は光の反射まで事前に計算した絵が最も写真に近く、車と電車だけを同じ遠近の3Dで走らせると、軽くて本物らしくなるため。',
   wrap: 3600, // seconds until its time restarts; the engine dissolves over it
   slider: { name: '車量・明かり', icon: 'car', def: .55 }, rares: [{ kind: 'train', dur: 10, weight: 1 }],
-  assets: ['city/static.webp', 'city/windows.webp', 'city/depth.webp', 'city/lo.webp', 'city/hi.webp'], credits: [{ what: '街の絵、車、電車', source: '自作 (Calm Mode のために計算で作成。外部素材なし)', license: 'Original (自作)', url: '' }],
+  assets: ['city/static.webp', 'city/windows.webp', 'city/depth.webp', 'city/lo.webp', 'city/hi.webp'], credits: [{ what: '街の絵、車、電車', source: '自作 (Calm Mode のために計算で作成)', license: 'Original (自作)', url: '' }, { what: '壁・屋上の写真素材 (concrete_wall_008, concrete_slab_wall, red_brick_03, brown_brick_02, granite_tile, exterior_wall_cladding, tarred_gravel, bitumen)', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/textures' }],
   post: { exposure: 1.45, bloom: .62, bloomThreshold: .75, vignette: .26, samples: 4 },
   async create(env) {
     const o = { repeat: false, mips: false }, [S, W, D] = await Promise.all([env.texture('city/static.webp', o), env.texture('city/windows.webp', o), env.texture('city/depth.webp', { ...o, srgb: false })]);
